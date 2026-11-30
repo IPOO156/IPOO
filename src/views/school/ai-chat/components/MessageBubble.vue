@@ -1,14 +1,20 @@
 <script setup lang="ts">
-import type { ChatMessage } from '../ai-chat.types'
+import type { ChatAttachment, ChatMessage } from '../ai-chat.types'
 /**
  * MessageBubble - 单条消息气泡
  *
  * - ai 消息：左侧头像（Sparkles 图标），有 richContent 时渲染 RichContentRenderer，否则纯文本
  * - user 消息：右侧头像（取姓名首字），气泡右对齐
  * - hover 显示操作：复制 / 有用 / 无用（由 showFeedback 控制后三项）
+ *
+ * 附件预览：不能用上传响应里缓存的临时 URL —— 发送消息时后端会把文件从 temp 迁移到正式
+ * 目录并删除 temp 对象，旧 URL 指向已删除对象（OSS NoSuchKey，打开是 XML 乱码）。
+ * 故点击时按 fileId 现取预览地址（GET /common/files/{fileId}/preview）。
  */
-import { Copy, Sparkles, ThumbsDown, ThumbsUp } from 'lucide-vue-next'
-import { computed } from 'vue'
+import { ElImageViewer, ElMessage } from 'element-plus'
+import { Copy, Paperclip, Sparkles, ThumbsDown, ThumbsUp } from 'lucide-vue-next'
+import { computed, ref } from 'vue'
+import { previewFile } from '@/shared/api/common'
 import { richToPlain } from '../utils/richText'
 import RichContentRenderer from './RichContentRenderer.vue'
 import ThinkingDots from './ThinkingDots.vue'
@@ -97,6 +103,61 @@ async function handleCopy() {
   const success = copyToClipboard(text)
   emit('copy', success)
 }
+
+/** 正在获取预览地址的附件 ID（避免连点重复请求） */
+const previewingId = ref<number | null>(null)
+/** 图片附件在页面内查看（与 ProofUpload 一致：图片不走新窗口，避免被弹窗拦截） */
+const imageViewerVisible = ref(false)
+const imageViewerUrl = ref('')
+
+const IMAGE_EXTS = ['jpg', 'jpeg', 'png', 'gif', 'webp', 'bmp']
+
+/** 是否图片：按扩展名 / MIME 判断（文件名可能没有扩展名，故两种都看） */
+function isImageFile(fileName?: string, fileType?: string): boolean {
+  const name = (fileName ?? '').toLowerCase()
+  const ext = name.slice(name.lastIndexOf('.') + 1)
+  const type = (fileType ?? '').toLowerCase()
+  return IMAGE_EXTS.includes(ext) || IMAGE_EXTS.includes(type) || type.startsWith('image/')
+}
+
+/** 打开预览地址：图片用页面内查看器，其他文件走新窗口 */
+function openPreviewUrl(url: string, file: ChatAttachment) {
+  if (isImageFile(file.fileName, file.fileType)) {
+    imageViewerUrl.value = url
+    imageViewerVisible.value = true
+  } else {
+    window.open(url, '_blank', 'noopener')
+  }
+}
+
+/**
+ * 打开附件：点击时按 fileId 现取预览地址。
+ * 不能用消息状态里缓存的 fileUrl —— 上传接口返回的是 temp 目录的临时签名 URL，
+ * 发消息时后端已把文件迁到正式目录并删除 temp 对象，旧地址会返回 NoSuchKey。
+ * 历史消息的附件也走同一入口，保证新旧消息行为一致。
+ */
+async function handlePreview(file: ChatAttachment) {
+  if (previewingId.value != null) return
+  if (!(file.fileId > 0)) {
+    if (file.fileUrl) openPreviewUrl(file.fileUrl, file)
+    else ElMessage.warning('该文件暂不支持预览')
+    return
+  }
+  previewingId.value = file.fileId
+  try {
+    const info = await previewFile(file.fileId)
+    const url = info.previewUrl || info.fileUrl
+    if (!url) {
+      ElMessage.warning('该文件暂不支持预览')
+      return
+    }
+    openPreviewUrl(url, file)
+  } catch {
+    ElMessage.error('预览失败，请稍后重试')
+  } finally {
+    previewingId.value = null
+  }
+}
 </script>
 
 <template>
@@ -117,6 +178,21 @@ async function handleCopy() {
         <template v-else>
           <!-- 离线回退回复明确标注，避免与在线回复混淆 -->
           <div v-if="message.offline" class="mb__offline">离线模式</div>
+          <!-- 消息附件：后端回传 attachments 时渲染；点击按 fileId 现取预览地址（不缓存临时 URL） -->
+          <div v-if="message.attachments?.length" class="mb__attach-list">
+            <button
+              v-for="file in message.attachments"
+              :key="file.fileId"
+              type="button"
+              class="mb__attach"
+              :title="file.fileName"
+              :disabled="previewingId === file.fileId"
+              @click="handlePreview(file)"
+            >
+              <Paperclip :size="14" />
+              <span class="mb__attach-name">{{ file.fileName }}</span>
+            </button>
+          </div>
           <RichContentRenderer v-if="isAi && message.richContent" :content="message.richContent" />
           <p v-else class="mb__text">
             {{ message.content
@@ -162,6 +238,13 @@ async function handleCopy() {
         </div>
       </div>
     </div>
+
+    <!-- 图片附件在页面内查看，避免新窗口被弹窗拦截或落到 OSS 错误页 -->
+    <ElImageViewer
+      v-if="imageViewerVisible"
+      :url-list="[imageViewerUrl]"
+      @close="imageViewerVisible = false"
+    />
   </div>
 </template>
 
@@ -232,6 +315,45 @@ async function handleCopy() {
     line-height: 1.6;
     // 流式输出保留 markdown 换行，避免逐字追加时整段挤成一行
     white-space: pre-wrap;
+  }
+
+  /* 消息附件：气泡内文件条，后端回传 fileUrl 时可点击预览 */
+  &__attach-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: $spacing-xs;
+  }
+
+  &__attach {
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    max-width: 220px;
+    padding: 4px 8px;
+    border: none;
+    border-radius: $radius-sm;
+    background: var(--el-fill-color-light);
+    color: var(--el-text-color-regular);
+    font-family: inherit;
+    font-size: $font-size-xs;
+    cursor: pointer;
+
+    &:disabled {
+      cursor: default;
+      opacity: 0.7;
+    }
+  }
+
+  &--user &__attach {
+    background: rgba(255, 255, 255, 0.18);
+    color: #fff;
+  }
+
+  &__attach-name {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
 
   &__thinking {

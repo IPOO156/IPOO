@@ -14,6 +14,7 @@ import type { RequestConfig } from './request'
 import type {
   AISuggestedAction,
   AISuggestion,
+  ChatAttachment,
   RichContent,
 } from '@/views/school/ai-chat/ai-chat.types'
 import { getToken } from '@/shared/utils/token'
@@ -82,6 +83,8 @@ export function getAIConversationMessages(conversationId: number): Promise<{
     createdAt: string
     /** 后端结构化富文本（11.2 契约）；存在时前端优先按块渲染 */
     richContent?: RichContent
+    /** 消息附件（历史消息回显） */
+    attachments?: ChatAttachment[]
     /** 当前用户对该消息的反馈（待后端 MessageItem 补字段后返回；未返回/未反馈为 null） */
     feedback?: 'useful' | 'useless' | null
   }>
@@ -93,6 +96,7 @@ export function getAIConversationMessages(conversationId: number): Promise<{
 export function sendAIMessage(
   conversationId: number,
   content: string,
+  attachmentIds?: number[],
 ): Promise<{
   messageId: number
   role: 'assistant'
@@ -109,7 +113,7 @@ export function sendAIMessage(
   // 全局 15s 会先中断并提示「请求超时」，因此单次调用放宽到 65s。
   return request.post(
     `/ai/conversations/${conversationId}/messages`,
-    { content },
+    { content, ...(attachmentIds?.length ? { attachmentIds } : {}) },
     { timeout: 65_000 },
   )
 }
@@ -162,6 +166,7 @@ export async function sendAIMessageStream(
   content: string,
   handlers: AIStreamHandlers,
   signal?: AbortSignal,
+  attachmentIds?: number[],
 ): Promise<void> {
   const url = `${API_BASE_URL}/ai/conversations/${conversationId}/messages/stream`
 
@@ -173,7 +178,7 @@ export async function sendAIMessageStream(
         Accept: 'text/event-stream',
         ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
-      body: JSON.stringify({ content }),
+      body: JSON.stringify({ content, ...(attachmentIds?.length ? { attachmentIds } : {}) }),
       signal,
     })
 

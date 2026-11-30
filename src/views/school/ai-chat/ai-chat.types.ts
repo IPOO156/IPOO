@@ -12,6 +12,22 @@ export type ChatRole = 'user' | 'ai'
 /** 消息反馈（有用/无用） */
 export type MessageFeedback = 'useful' | 'useless' | null
 
+/**
+ * 消息附件
+ *
+ * 发送前先 POST /common/upload（type=other，module=ai_chat）拿 fileId，
+ * 发消息时以 attachmentIds 提交；后端在消息 DTO 里回传同结构用于气泡渲染。
+ */
+export interface ChatAttachment {
+  /** 后端文件 ID（POST /common/upload 返回） */
+  fileId: number
+  fileName: string
+  /** 预览/下载地址（后端回传可用；缺省时仅展示文件名） */
+  fileUrl?: string
+  fileType?: string
+  fileSize?: number
+}
+
 /** 单条聊天消息 */
 export interface ChatMessage {
   id: string
@@ -22,6 +38,8 @@ export interface ChatMessage {
   time: string
   /** AI 结构化富文本回复（可选）；存在时独立页优先渲染此字段 */
   richContent?: RichContent
+  /** 消息附件（用户发送的附件；后端随消息回传） */
+  attachments?: ChatAttachment[]
   /** 消息反馈（可选） */
   feedback?: MessageFeedback
   /** 是否离线模式回复（后端不可用时本地模拟，标注“离线模式”） */
@@ -139,6 +157,8 @@ export interface AIConversationMessage {
   createdAt: string
   /** 后端结构化富文本（11.2 契约）；存在时优先按块渲染 */
   richContent?: RichContent
+  /** 消息附件（历史消息回显） */
+  attachments?: ChatAttachment[]
   /**
    * 当前用户对该消息的反馈（可选，待后端消息列表 DTO 补 feedback 字段后回显）
    * 未反馈或后端未返回时为 undefined → 映射为 null，图标不激活
