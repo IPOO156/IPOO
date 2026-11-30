@@ -2,6 +2,7 @@ import type {
   AIConversationMessage,
   AIRegenerateResult,
   AISendMessageResult,
+  ChatAttachment,
   ChatMessage,
   Conversation,
   MessageFeedback,
@@ -109,16 +110,19 @@ export function useAIChat() {
   const offlineMode = ref(false)
   /** 最近一次提问文本（重试时重新生成对应回复，不重复追加用户气泡） */
   let lastUserText = ''
+  /** 最近一次提问的附件 ID（重新生成走 fallback 同步接口时需一并带上） */
+  let lastUserAttachmentIds: number[] = []
   /** 最近一条可重新生成的助手消息（在线模式下后端的 messageId） */
   let lastAssistantMessageId: number | null = null
 
-  /** 追加用户消息气泡 */
-  function pushUserMessage(text: string) {
+  /** 追加用户消息气泡（附件先在本地展示，后端只接收 attachmentIds） */
+  function pushUserMessage(text: string, attachments: ChatAttachment[] = []) {
     messages.value.push({
       id: `u-${Date.now()}`,
       role: 'user',
       content: text,
       time: formatTime(new Date()),
+      attachments: attachments.length ? attachments : undefined,
     })
   }
 
@@ -160,9 +164,9 @@ export function useAIChat() {
   }
 
   /** 在线发送（同步接口，作为旧后端/流式不可用时的降级路径）：返回助手消息 */
-  async function requestOnlineReply(text: string): Promise<ChatMessage> {
+  async function requestOnlineReply(text: string, attachmentIds?: number[]): Promise<ChatMessage> {
     const cid = await ensureConversation()
-    const res: AISendMessageResult = await sendAIMessage(cid, text)
+    const res: AISendMessageResult = await sendAIMessage(cid, text, attachmentIds)
     offlineMode.value = false
     lastAssistantMessageId = res.messageId
     // 后端返回结构化富文本时优先按块渲染；未返回或 blocks 为空再退回本地 markdown 解析
@@ -209,11 +213,11 @@ export function useAIChat() {
    * - 后端不可用（网络/超时/5xx）→ 退回离线模拟回复
    * - 其余真实业务错误 → 错误气泡 + 重新生成入口
    */
-  async function fallbackReply(text: string, streamError: unknown) {
+  async function fallbackReply(text: string, streamError: unknown, attachmentIds?: number[]) {
     let err = streamError
     if (isStreamEndpointMissing(err)) {
       try {
-        messages.value.push(await requestOnlineReply(text))
+        messages.value.push(await requestOnlineReply(text, attachmentIds))
         error.value = false
         return
       } catch (syncErr) {
@@ -235,7 +239,7 @@ export function useAIChat() {
    * 先插入助手占位气泡，delta 逐段追加；done 回填真实 messageId 供反馈/重新生成；
    * 用户停止或流未建立时按 markStopped / fallbackReply 收尾。
    */
-  async function requestStreamingReply(text: string) {
+  async function requestStreamingReply(text: string, attachmentIds?: number[]) {
     const placeholder: ChatMessage = {
       id: `ai-stream-${Date.now()}`,
       role: 'ai',
@@ -283,6 +287,7 @@ export function useAIChat() {
           },
         },
         controller.signal,
+        attachmentIds,
       )
       if (controller.signal.aborted) markStopped(streamMsg)
     } catch (err) {
@@ -293,7 +298,7 @@ export function useAIChat() {
       // 流未建立成功：移除占位，按旧策略降级
       const idx = messages.value.indexOf(streamMsg)
       if (idx !== -1) messages.value.splice(idx, 1)
-      await fallbackReply(text, err)
+      await fallbackReply(text, err, attachmentIds)
     } finally {
       // 仅当前流仍是活跃流时复位，避免中断后新请求被旧请求的 finally 清掉
       if (abortController === controller) {
@@ -306,11 +311,11 @@ export function useAIChat() {
   }
 
   /** 请求 AI 回复并写入消息列表；成功/离线回退清除错误状态，真实业务错误展示错误气泡 */
-  async function requestAIReply(text: string) {
+  async function requestAIReply(text: string, attachmentIds?: number[]) {
     loading.value = true
     error.value = false
     try {
-      await requestStreamingReply(text)
+      await requestStreamingReply(text, attachmentIds)
     } finally {
       // 活跃流已在 requestStreamingReply 内复位；中断场景由调用方复位 loading
       if (isStreaming.value === false && abortController === null) loading.value = false
@@ -357,14 +362,20 @@ export function useAIChat() {
    * 发送消息（真实接口优先，后端不可用时回退本地模拟回复）
    * - AIChatDrawer 调用 sendMessage(text) → 默认走 API
    * - AIChat 独立页可传 { delay } 控制思考动画时长（仅 UI 效果，与 API 响应无关）
+   * - attachments 为已上传成功的附件（fileId 来自 POST /common/upload），请求只带 ID
    */
-  async function sendMessage(text: string, _options?: { delay?: number }) {
+  async function sendMessage(
+    text: string,
+    _options?: { delay?: number; attachments?: ChatAttachment[] },
+  ) {
     const trimmed = text.trim()
     if (!trimmed || loading.value) return
 
+    const attachments = _options?.attachments ?? []
     lastUserText = trimmed
-    pushUserMessage(trimmed)
-    await requestAIReply(trimmed)
+    lastUserAttachmentIds = attachments.map((a) => a.fileId)
+    pushUserMessage(trimmed, attachments)
+    await requestAIReply(trimmed, lastUserAttachmentIds)
   }
 
   /** 重新生成最近一次 AI 回复（在线有真实消息 ID 时走 regenerateAIMessage） */
@@ -380,7 +391,7 @@ export function useAIChat() {
     if (cid != null && messageId != null) {
       await requestRegenerate(cid, messageId)
     } else {
-      await requestAIReply(lastUserText)
+      await requestAIReply(lastUserText, lastUserAttachmentIds)
     }
   }
 
@@ -398,6 +409,7 @@ export function useAIChat() {
     error.value = false
     lastAssistantMessageId = null
     lastUserText = ''
+    lastUserAttachmentIds = []
     currentConversationId.value = null
   }
 
@@ -452,6 +464,7 @@ export function useAIChat() {
           content: m.content,
           richContent,
           time: formatTime(new Date(m.createdAt)),
+          attachments: m.attachments?.length ? m.attachments : undefined,
           // 回显已提交反馈（后端 MessageItem 补 feedback 字段后生效；未返回/未反馈为 null）
           feedback: m.feedback ?? null,
         }

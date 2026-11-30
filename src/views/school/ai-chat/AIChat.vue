@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { ChatSettings, ExportFormat } from './ai-chat.types'
+import type { ChatAttachment, ChatSettings, ExportFormat } from './ai-chat.types'
 import { ElMessage, ElMessageBox } from 'element-plus'
 /**
  * AIChat - AI 智能助手独立页（编排者）
@@ -79,11 +79,8 @@ const quickEffectiveVisible = computed(() => settings.value.quick && quickVisibl
 const quickQuestionList = computed(() => aiFaqs.value.slice(0, MAX_QUICK_QUESTIONS))
 
 /** 发送消息（thinking 开启时 800ms 思考，关闭时 150ms 快速回复） */
-function handleSend(text: string, files: File[]) {
-  if (files.length) {
-    ElMessage.info(`已附加 ${files.length} 个文件（演示模式暂不解析附件内容）`)
-  }
-  sendMessage(text, { delay: settings.value.thinking ? 800 : 150 })
+function handleSend(text: string, attachments: ChatAttachment[]) {
+  sendMessage(text, { delay: settings.value.thinking ? 800 : 150, attachments })
   quickVisible.value = false
 }
 

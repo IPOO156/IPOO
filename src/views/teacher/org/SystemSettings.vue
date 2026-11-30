@@ -19,11 +19,12 @@ import LogView from '@/views/teacher/ops/LogView.vue'
 import ScheduledTask from '@/views/teacher/ops/ScheduledTask.vue'
 
 import AiFaqManagement from './AiFaqManagement.vue'
+import AutoAuditConfig from './AutoAuditConfig.vue'
 import DictManagement from './DictManagement.vue'
 import SemesterManagement from './SemesterManagement.vue'
 import SystemConfig from './SystemConfig.vue'
 
-type TabKey = 'dict' | 'semester' | 'config' | 'tasks' | 'logs' | 'faq'
+type TabKey = 'dict' | 'semester' | 'config' | 'tasks' | 'logs' | 'faq' | 'autoAudit'
 
 interface HubTab {
   key: TabKey
@@ -86,6 +87,15 @@ const TABS: HubTab[] = [
     permissions: ['ai:faq:manage'],
     baselineVisible: false,
     component: AiFaqManagement,
+  },
+  {
+    // 追加在末尾：既有 tab 的索引保持不变（E2E 按索引断言）
+    key: 'autoAudit',
+    label: '自动审核',
+    // /admin/auto-audit-config 走管理端接口，暂无专属权限码，沿用管理员代理码
+    permissions: [ADMIN_MENU_CODE],
+    baselineVisible: false,
+    component: AutoAuditConfig,
   },
 ]
 

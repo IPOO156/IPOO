@@ -7,9 +7,11 @@
  * - 语音输入（useVoiceInput，实时回显 transcript，权限/不支持降级提示）
  * - Enter 发送 / Shift+Enter 换行
  */
+import type { ChatAttachment } from '../ai-chat.types'
 import { ElMessage } from 'element-plus'
 import { Mic, Paperclip, Send, Square, X } from 'lucide-vue-next'
 import { computed, ref } from 'vue'
+import { uploadFile } from '@/shared/api/common'
 import { useVoiceInput } from '../composables/useVoiceInput'
 
 const props = defineProps<{
@@ -19,15 +21,22 @@ const props = defineProps<{
 }>()
 
 const emit = defineEmits<{
-  send: [text: string, files: File[]]
+  /** attachments 为已上传成功的附件（fileId 来自 POST /common/upload） */
+  send: [text: string, attachments: ChatAttachment[]]
   stop: []
   voiceToggle: []
 }>()
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024 // 10MB
 
+/** 待发送附件：选择后立即上传，fileId 有值才算可发送 */
+interface PendingAttachment extends ChatAttachment {
+  uploading: boolean
+  failed?: boolean
+}
+
 const inputValue = ref('')
-const attachments = ref<File[]>([])
+const attachments = ref<PendingAttachment[]>([])
 const textareaRef = ref<HTMLTextAreaElement | null>(null)
 const fileInputRef = ref<HTMLInputElement | null>(null)
 
@@ -53,7 +62,12 @@ function onInput(e: Event) {
   autoResize()
 }
 
-const canSend = computed(() => inputValue.value.trim().length > 0 && !props.loading)
+/** 附件上传中不允许发送，避免带着未拿到 fileId 的文件发出 */
+const isUploading = computed(() => attachments.value.some((a) => a.uploading))
+
+const canSend = computed(
+  () => inputValue.value.trim().length > 0 && !props.loading && !isUploading.value,
+)
 
 /** textarea 自适应高度 */
 function autoResize() {
@@ -73,8 +87,10 @@ function handleKeydown(e: KeyboardEvent) {
 
 function handleSend() {
   const text = inputValue.value.trim()
-  if (!text || props.loading) return
-  emit('send', text, attachments.value)
+  if (!text || props.loading || isUploading.value) return
+  // 只发上传成功的附件；失败项已被用户移除或忽略
+  const ready = attachments.value.filter((a) => a.fileId > 0)
+  emit('send', text, ready)
   // 清空
   inputValue.value = ''
   attachments.value = []
@@ -89,20 +105,49 @@ function nextTickReset() {
   })
 }
 
-/** 附件选择 */
-function handleFileChange(e: Event) {
+/** 附件选择：立即上传拿 fileId，发送时只提交 ID */
+async function handleFileChange(e: Event) {
   const input = e.target as HTMLInputElement
-  if (!input.files) return
-  const files = Array.from(input.files)
+  const files = Array.from(input.files ?? [])
+  // 重置 input 以便重复选择同一文件
+  input.value = ''
+  // 文件选择器关闭后焦点会落到 body，主动还给输入框，上传期间也能继续输入
+  textareaRef.value?.focus()
   for (const file of files) {
     if (file.size > MAX_FILE_SIZE) {
       ElMessage.error(`文件「${file.name}」超过 10MB 限制`)
       continue
     }
-    attachments.value.push(file)
+    const idx =
+      attachments.value.push({
+        fileId: 0,
+        fileName: file.name,
+        fileType: file.type,
+        fileSize: file.size,
+        uploading: true,
+      }) - 1
+    try {
+      const res = await uploadFile({ file, type: 'other', module: 'ai_chat' })
+      const item = attachments.value[idx]
+      if (!item) continue
+      item.fileId = res.fileId
+      item.fileUrl = res.fileUrl
+      item.uploading = false
+    } catch {
+      // 响应拦截器已提示业务错误，这里只标记该文件，避免把未上传成功的附件发出去
+      const item = attachments.value[idx]
+      if (!item) continue
+      item.uploading = false
+      item.failed = true
+    }
   }
-  // 重置 input 以便重复选择同一文件
-  input.value = ''
+}
+
+/** 附件状态文案：上传中 / 上传失败 / 文件大小 */
+function attachmentStatus(item: PendingAttachment): string {
+  if (item.failed) return '上传失败'
+  if (item.uploading) return '上传中…'
+  return formatSize(item.fileSize ?? 0)
 }
 
 function removeAttachment(idx: number) {
@@ -141,8 +186,13 @@ function handleVoiceClick() {
         <div v-if="attachments.length" class="ci__attach">
           <div v-for="(file, i) in attachments" :key="i" class="ci__attach-item">
             <Paperclip :size="16" />
-            <span class="ci__attach-name" :title="file.name">{{ file.name }}</span>
-            <span class="ci__attach-size">{{ formatSize(file.size) }}</span>
+            <span class="ci__attach-name" :title="file.fileName">{{ file.fileName }}</span>
+            <span
+              class="ci__attach-size"
+              :class="{ 'is-failed': file.failed, 'is-uploading': file.uploading }"
+            >
+              {{ attachmentStatus(file) }}
+            </span>
             <button class="ci__attach-remove" title="移除" @click="removeAttachment(i)">
               <X :size="16" />
             </button>
@@ -282,6 +332,14 @@ function handleVoiceClick() {
   &__attach-size {
     color: var(--el-text-color-secondary);
     flex-shrink: 0;
+
+    &.is-failed {
+      color: $color-danger-text;
+    }
+
+    &.is-uploading {
+      color: var(--mc-primary);
+    }
   }
 
   &__attach-remove {
