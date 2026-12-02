@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import type { AuditHistoryItem, AuditHistoryQuery } from '@/shared/types/teacher'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { RefreshCw, Search } from 'lucide-vue-next'
 import { computed, onMounted, reactive, ref } from 'vue'
 import DateRangePicker from '@/components/ui/DateRangePicker.vue'
 import EmptyState from '@/components/ui/EmptyState.vue'
-import { listAuditHistory } from '@/shared/api/teacher-api'
+import { listAuditHistory, revokeAuditTask } from '@/shared/api/teacher-api'
 import { useFirstLoadStagger } from '@/shared/composables/useFirstLoadStagger'
+import { useTeacherAuthz } from '@/shared/composables/useTeacherAuthz'
 import { AUDIT_ACTIONS, AUDIT_BUSINESS_TYPES } from '@/shared/constants/dict'
 import { formatDateTime } from '@/shared/utils/time'
+import StudentActivityDetailDialog from '@/views/teacher/archive/StudentActivityDetailDialog.vue'
 
 /**
  * 材料审核 - 我的审核记录（教师端）
@@ -27,6 +30,8 @@ const typeOptions = computed(() => [
   { value: '', label: '全部业务' },
   ...Object.entries(AUDIT_BUSINESS_TYPES).map(([value, label]) => ({ value, label })),
 ])
+
+const { isAdmin } = useTeacherAuthz()
 
 const filters = reactive({
   type: '' as string,
@@ -105,6 +110,60 @@ function actionTag(action: number) {
 
 function actionLabel(row: AuditHistoryItem): string {
   return row.actionLabel || AUDIT_ACTIONS[row.action]?.label || String(row.action)
+}
+
+/** 管理员撤销已通过的审核记录（普通教师不显示入口） */ async function handleRevoke(
+  row: AuditHistoryItem,
+) {
+  if (!row.taskId) {
+    ElMessage.warning('该记录缺少待办任务 ID，无法撤销')
+    return
+  }
+  try {
+    const { value } = await ElMessageBox.prompt(
+      `确认撤销「${row.title ?? '该记录'}」的审核通过结果？撤销后学生需重新提交。`,
+      '撤销审核',
+      {
+        confirmButtonText: '确认撤销',
+        cancelButtonText: '取消',
+        inputType: 'textarea',
+        inputPlaceholder: '填写撤销原因（选填）',
+        inputValidator: (val) => (val && val.length > 200 ? '撤销原因不能超过 200 字' : true),
+      },
+    )
+    await revokeAuditTask(row.taskId, { revokeReason: value?.trim() || undefined })
+    ElMessage.success('已撤销')
+    void loadList()
+  } catch {
+    /* 用户取消或接口已提示 */
+  }
+}
+
+/* ── 查看申报详情 ── */
+type ActivityDetailType = 'archive' | 'award' | 'career_plan'
+
+function isActivityDetailType(type: string | null | undefined): type is ActivityDetailType {
+  return type === 'archive' || type === 'award' || type === 'career_plan'
+}
+
+/** 历史项需带学生与申报主键才能打开详情；退回记录同样满足 */
+function canViewDetail(row: AuditHistoryItem): boolean {
+  return row.studentId != null && row.approvableId != null && isActivityDetailType(row.type)
+}
+
+const detailVisible = ref(false)
+const detailStudentId = ref(0)
+const detailActivityId = ref<number | null>(null)
+const detailType = ref<ActivityDetailType>('archive')
+const detailAuditId = ref<number | null>(null)
+
+function openDetail(row: AuditHistoryItem) {
+  if (!canViewDetail(row)) return
+  detailStudentId.value = row.studentId as number
+  detailActivityId.value = row.approvableId as number
+  detailType.value = row.type as ActivityDetailType
+  detailAuditId.value = row.auditId
+  detailVisible.value = true
 }
 
 onMounted(() => void loadList())
@@ -211,6 +270,32 @@ onMounted(() => void loadList())
               {{ formatDateTime((row as AuditHistoryItem).auditedAt) }}
             </template>
           </el-table-column>
+          <el-table-column label="操作" width="120" align="right" fixed="right">
+            <template #default="{ row }">
+              <el-button
+                v-if="canViewDetail(row as AuditHistoryItem)"
+                text
+                type="primary"
+                size="small"
+                @click="openDetail(row as AuditHistoryItem)"
+              >
+                查看
+              </el-button>
+              <el-button
+                v-if="
+                  isAdmin &&
+                  (row as AuditHistoryItem).action === 1 &&
+                  (row as AuditHistoryItem).taskId
+                "
+                text
+                type="danger"
+                size="small"
+                @click="handleRevoke(row as AuditHistoryItem)"
+              >
+                撤销
+              </el-button>
+            </template>
+          </el-table-column>
           <template #empty>
             <EmptyState v-if="loadError" text="审核记录加载失败" compact>
               <el-button type="primary" size="small" :icon="RefreshCw" @click="loadList">
@@ -235,6 +320,14 @@ onMounted(() => void loadList())
         </div>
       </div>
     </div>
+
+    <StudentActivityDetailDialog
+      v-model="detailVisible"
+      :student-id="detailStudentId"
+      :activity-id="detailActivityId"
+      :type="detailType"
+      :audit-id="detailAuditId"
+    />
   </div>
 </template>
 

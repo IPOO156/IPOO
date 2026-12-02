@@ -117,6 +117,7 @@ describe('授权数据就绪判定与基线', () => {
       'teacher-dashboard',
       'messages',
       'archive-view',
+      'student-roster',
       'export-center',
       'heat-map',
       'system-settings',
@@ -129,7 +130,11 @@ describe('授权数据就绪判定与基线', () => {
 describe('getTeacherMenuItems', () => {
   it('按 order 升序返回有权限的菜单项', () => {
     const items = getTeacherMenuItems(['log:view'], ['teacher'])
-    expect(items.map((item) => item.path)).toEqual(['/teacher/system-settings'])
+    // 通知公告模块使用 ANY_CODE（任一权限码即可进入），故同时命中
+    expect(items.map((item) => item.path)).toEqual([
+      '/teacher/announcements',
+      '/teacher/system-settings',
+    ])
   })
 
   it('admin 角色拿到全部模块菜单', () => {

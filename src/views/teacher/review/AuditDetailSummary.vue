@@ -6,8 +6,23 @@ import {
   archiveFieldLabel as fieldLabel,
   translateArchiveEnum as translateEnum,
 } from '@/shared/utils/archiveDetailDisplay'
+import { asArray } from '@/shared/utils/unknown'
+import CareerPlanBody from '@/views/teacher/archive/CareerPlanBody.vue'
 
 const props = defineProps<{ detail: AuditPendingDetail }>()
+
+/** 职业规划的 goals/reflections 为嵌套结构，使用专用组件渲染，不再走通用字段表格 */
+const goals = computed<unknown[] | null | undefined>(() => {
+  const value = props.detail?.detail?.goals
+  return Array.isArray(value) ? value : null
+})
+const reflections = computed<unknown[] | null | undefined>(() => {
+  const value = props.detail?.detail?.reflections
+  return Array.isArray(value) ? value : null
+})
+const hasCareerPlanBody = computed(
+  () => asArray(goals.value).length > 0 || asArray(reflections.value).length > 0,
+)
 
 /**
  * 填报内容字段展开。
@@ -20,7 +35,19 @@ const props = defineProps<{ detail: AuditPendingDetail }>()
  */
 function detailEntries(): { key: string; label: string; value: unknown }[] {
   const map = props.detail?.detail ?? {}
-  const skip = new Set(['id', 'status', 'semesterId', 'submitTime', 'applicantId'])
+  const skip = new Set([
+    'id',
+    'status',
+    'semesterId',
+    'submitTime',
+    'applicantId',
+    'goals',
+    'reflections',
+    // 职业规划内部字段，不对教师展示原始枚举/内部 ID
+    'source',
+    'aiSuggestionId',
+    'requireConfirm',
+  ])
   return Object.entries(map)
     .filter(([k, v]) => {
       if (skip.has(k)) return false
@@ -121,6 +148,14 @@ const progressText = computed(() =>
     >
       检测到疑似重复申报，请重点核对
     </el-tag>
+    <el-alert
+      v-if="detail.correctionReason"
+      type="warning"
+      :closable="false"
+      show-icon
+      class="audit-detail__correction"
+      :title="`更正原因：${detail.correctionReason}`"
+    />
   </div>
 
   <!-- 申报基础信息 -->
@@ -141,6 +176,12 @@ const progressText = computed(() =>
         {{ displayValue(item.key, item.value) }}
       </el-descriptions-item>
     </el-descriptions>
+  </div>
+
+  <!-- 职业规划：目标 → 行动 → 里程碑 / 阶段反思 -->
+  <div v-if="hasCareerPlanBody" class="audit-detail__section">
+    <div class="audit-detail__section-title">规划目标与行动</div>
+    <CareerPlanBody :goals="goals" :reflections="reflections" />
   </div>
 </template>
 
@@ -178,6 +219,10 @@ const progressText = computed(() =>
   }
 
   &__dup {
+    margin-top: $spacing-sm;
+  }
+
+  &__correction {
     margin-top: $spacing-sm;
   }
 

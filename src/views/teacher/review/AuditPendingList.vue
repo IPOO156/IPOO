@@ -9,6 +9,7 @@ import { useDebounce } from '@/shared/composables/useDebounce'
 import { useFirstLoadStagger } from '@/shared/composables/useFirstLoadStagger'
 import { AUDIT_BUSINESS_TYPES } from '@/shared/constants/dict'
 import { formatDateTime } from '@/shared/utils/time'
+import { useTeacherTodoStore } from '@/stores/stores'
 import AuditDetailDialog from './AuditDetailDialog.vue'
 
 /**
@@ -20,6 +21,8 @@ import AuditDetailDialog from './AuditDetailDialog.vue'
  *   - POST /teacher/audits/batch/approve             批量通过
  *   - GET /teacher/audits/reject-templates           退回模板（AuditDetailDialog 内部拉取）
  */
+
+const todoStore = useTeacherTodoStore()
 
 // ── 筛选 ──
 const typeOptions = computed(() => [
@@ -155,6 +158,7 @@ async function confirmBatch() {
     }
     batchVisible.value = false
     selected.value = []
+    void todoStore.refresh(true)
     void loadList()
   } catch {
     /* 拦截器已提示 */

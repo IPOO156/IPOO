@@ -25,6 +25,12 @@ const teacherRoutes: RouteRecordRaw[] = [
     meta: { title: '学生档案', teacher: true, permission: 'archive-view' },
   },
   {
+    path: 'student-roster',
+    name: 'TeacherStudentRoster',
+    component: () => import('@/views/teacher/archive/StudentRoster.vue'),
+    meta: { title: '学生花名册', teacher: true, permission: 'student-roster' },
+  },
+  {
     path: 'student-detail/:userId',
     name: 'TeacherStudentDetail',
     component: () => import('@/views/teacher/archive/StudentDetail.vue'),
@@ -42,6 +48,14 @@ const teacherRoutes: RouteRecordRaw[] = [
     name: 'TeacherMessageCenter',
     component: () => import('@/views/teacher/ops/TeacherMessageCenter.vue'),
     meta: { title: '消息中心', teacher: true, permission: 'messages' },
+  },
+  {
+    // 公告管理从「系统设置 → 公告管理」页签独立出来，便于管理员直接发布。
+    // 后端 /admin/announcements 要求 admin 角色，故模块仅对管理员开放。
+    path: 'announcements',
+    name: 'TeacherAnnouncements',
+    component: () => import('@/views/teacher/org/Announcements.vue'),
+    meta: { title: '通知公告', teacher: true, permission: 'announcements' },
   },
   {
     path: 'org-management',

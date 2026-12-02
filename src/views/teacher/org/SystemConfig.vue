@@ -1,11 +1,10 @@
 <script setup lang="ts">
 import type { SettingItem } from '@/shared/types/teacher'
 /**
- * SystemConfig - 系统配置 + 公告管理（管理端）
+ * SystemConfig - 系统配置（管理端）
  * 数据来源：
  *   - GET /admin/settings / PUT /admin/settings              系统配置
- *   - 公告管理（GET/POST/PUT/DELETE /admin/announcements）已下沉到
- *     ./AnnouncementPanel.vue，其内含公告投递范围的说明。
+ * 公告管理已迁移至独立入口「通知公告」（views/teacher/org/Announcements.vue）。
  * 教师端无等价接口，属管理端功能，前端在此统一展示。
  */
 import { ElMessage } from 'element-plus'
@@ -13,10 +12,6 @@ import { computed, onMounted, reactive, ref } from 'vue'
 
 import EmptyState from '@/components/ui/EmptyState.vue'
 import { listSystemSettings, updateSystemSetting } from '@/shared/api/teacher-api'
-
-import AnnouncementPanel from './AnnouncementPanel.vue'
-
-const activeTab = ref('settings')
 
 // ── 系统配置 ──
 const settingsLoading = ref(false)
@@ -84,7 +79,7 @@ async function handleSaveSetting() {
   }
 }
 
-// ── 公告管理已下沉至 ./AnnouncementPanel.vue ──
+// ── 公告管理已迁移至独立入口「通知公告」 ──
 
 onMounted(() => {
   void loadSettings()
@@ -97,48 +92,38 @@ onMounted(() => {
       <div class="mc-page-head__left">
         <h2 class="mc-page-head__title">系统配置</h2>
         <p class="mc-page-head__desc">
-          维护系统参数与公告信息（管理端功能）。公告的推送范围与投递时机见「公告管理」页签顶部说明。
+          维护系统参数（管理端功能）。通知与公告请从左侧「通知公告」进入。
         </p>
       </div>
     </div>
 
-    <el-tabs v-model="activeTab" class="system-config__tabs">
-      <!-- 系统配置 -->
-      <el-tab-pane label="系统配置" name="settings">
-        <div v-loading="settingsLoading" class="system-config__settings">
-          <div v-for="[group, items] in settingsGroups" :key="group" class="mc-card">
-            <div class="mc-card__head">
-              <span class="mc-card__title">{{ group }}</span>
+    <div v-loading="settingsLoading" class="system-config__settings">
+      <div v-for="[group, items] in settingsGroups" :key="group" class="mc-card">
+        <div class="mc-card__head">
+          <span class="mc-card__title">{{ group }}</span>
+        </div>
+        <div class="mc-card__body">
+          <div v-for="item in items" :key="item.settingKey" class="system-config__setting">
+            <div class="system-config__setting-info">
+              <p class="system-config__setting-name">{{ item.settingName }}</p>
+              <p class="system-config__setting-desc">
+                {{ item.description || '暂无说明' }}
+              </p>
             </div>
-            <div class="mc-card__body">
-              <div v-for="item in items" :key="item.settingKey" class="system-config__setting">
-                <div class="system-config__setting-info">
-                  <p class="system-config__setting-name">{{ item.settingName }}</p>
-                  <p class="system-config__setting-desc">
-                    {{ item.description || '暂无说明' }}
-                  </p>
-                </div>
-                <div class="system-config__setting-value">
-                  <span class="system-config__setting-text" :title="item.settingValue ?? ''">
-                    {{ item.settingValue ?? '-' }}
-                  </span>
-                  <el-button text type="primary" size="small" @click="openSettingEdit(item)">
-                    修改
-                  </el-button>
-                </div>
-              </div>
-              <EmptyState v-if="!items.length" text="该分组暂无配置项" compact />
+            <div class="system-config__setting-value">
+              <span class="system-config__setting-text" :title="item.settingValue ?? ''">
+                {{ item.settingValue ?? '-' }}
+              </span>
+              <el-button text type="primary" size="small" @click="openSettingEdit(item)">
+                修改
+              </el-button>
             </div>
           </div>
-          <EmptyState v-if="!settings.length && !settingsLoading" text="暂无系统配置" />
+          <EmptyState v-if="!items.length" text="该分组暂无配置项" compact />
         </div>
-      </el-tab-pane>
-
-      <!-- 公告管理（面板见 AnnouncementPanel.vue） -->
-      <el-tab-pane label="公告管理" name="announcements">
-        <AnnouncementPanel />
-      </el-tab-pane>
-    </el-tabs>
+      </div>
+      <EmptyState v-if="!settings.length && !settingsLoading" text="暂无系统配置" />
+    </div>
 
     <!-- 配置项编辑 -->
     <el-dialog
@@ -171,12 +156,6 @@ onMounted(() => {
 
 <style scoped lang="scss">
 .system-config {
-  &__tabs {
-    :deep(.el-tabs__header) {
-      margin-bottom: $spacing-lg;
-    }
-  }
-
   &__settings {
     display: flex;
     flex-direction: column;

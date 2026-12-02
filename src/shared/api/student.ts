@@ -238,6 +238,27 @@ export function getDataCompleteness(semesterId?: number): Promise<{
   })
 }
 
+/** 学生收到的教师改进建议项（GET /profile/improvement-suggestions） */
+export interface TeacherSuggestionItem {
+  id: number
+  suggestionType?: string | null
+  content: string
+  source?: number | null
+  sourceLabel?: string | null
+  teacherName?: string | null
+  weaknessId?: number | null
+  weaknessType?: string | null
+  weaknessDesc?: string | null
+  relatedGoalId?: number | null
+  isImplemented?: number | null
+  createdAt?: string | null
+}
+
+/** 获取本人收到的教师改进建议（含未关联短板的建议） */
+export function getMyImprovementSuggestions(): Promise<TeacherSuggestionItem[]> {
+  return request.get('/profile/improvement-suggestions')
+}
+
 /**
  * 更新联系信息（PUT /profile/contact）。
  * 后端 ContactUpdateRequest 六个字段均为 @NotNull 且整体覆盖写入，必须一次性提交完整信息；

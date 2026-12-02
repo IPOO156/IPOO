@@ -1,9 +1,12 @@
 <script setup lang="ts">
 import type { ColumnDef, TypeColumnConfig } from './reviewColumns'
-import type { ReviewRecord } from '@/shared/types/types'
+import type { ReviewRecord, SubmissionRecordType } from '@/shared/types/types'
 import { computed, reactive, ref, watch } from 'vue'
 import StatusTag from '@/components/ui/StatusTag.vue'
-import { asText } from '@/shared/utils/unknown'
+import { getActivityDetail } from '@/shared/api/activities'
+import { activityCategoryOf } from '@/shared/api/submission'
+import { formatDateTime } from '@/shared/utils/time'
+import { asArray, asNumber, asText } from '@/shared/utils/unknown'
 import { useReviewStore } from '@/stores/stores'
 import { REVIEW_COLUMNS } from './reviewColumns'
 
@@ -57,20 +60,68 @@ const editColumns = computed(() => {
   return config.columns.filter((c) => c.type !== 'status' && c.prop !== 'status')
 })
 
+/* ── 审批进度（查看模式） ── */
+interface ApprovalHistoryNode {
+  stepNo?: number
+  stepName?: string
+  auditorName?: string
+  action?: number
+  actionLabel?: string
+  comment?: string
+  completedAt?: string
+}
+
+const approvalHistory = ref<ApprovalHistoryNode[]>([])
+const historyLoading = ref(false)
+
+async function loadApprovalHistory(record: ReviewRecord | null) {
+  approvalHistory.value = []
+  if (!record || !/^\d+$/.test(String(record.id))) return
+  historyLoading.value = true
+  try {
+    const detail = await getActivityDetail(
+      Number(record.id),
+      activityCategoryOf(record.type as SubmissionRecordType),
+    )
+    approvalHistory.value = asArray<Record<string, unknown>>(detail.approval_history).map((obj) => {
+      const stepNo = asNumber(obj.step_no, Number.NaN)
+      const action = asNumber(obj.action, Number.NaN)
+      return {
+        stepNo: Number.isNaN(stepNo) ? undefined : stepNo,
+        stepName: asText(obj.step_name) || undefined,
+        auditorName: asText(obj.auditor_name) || undefined,
+        action: Number.isNaN(action) ? undefined : action,
+        actionLabel: asText(obj.action_label) || undefined,
+        comment: asText(obj.comment) || undefined,
+        completedAt: asText(obj.completed_at) || undefined,
+      }
+    })
+  } catch {
+    approvalHistory.value = []
+  } finally {
+    historyLoading.value = false
+  }
+}
+
 watch(
-  () => [props.record, props.mode],
-  () => {
-    if (props.record && props.mode === 'edit') {
+  () => [props.record, props.mode] as const,
+  ([record, mode]) => {
+    if (record && mode === 'edit') {
       Object.keys(editForm).forEach((k) => delete editForm[k])
-      const config = getConfigForType(props.record.type)
+      const config = getConfigForType(record.type)
       if (config) {
         for (const c of config.columns) {
-          const value = props.record[c.prop]
+          const value = record[c.prop]
           if (c.prop !== 'status' && value !== undefined && value !== null) {
             editForm[c.prop] = typeof value === 'number' ? value : asText(value)
           }
         }
       }
+    }
+    if (record && mode === 'view') {
+      void loadApprovalHistory(record)
+    } else {
+      approvalHistory.value = []
     }
   },
   { immediate: true },
@@ -108,6 +159,35 @@ async function handleSave() {
           <span v-else>{{ f.value }}</span>
         </el-descriptions-item>
       </el-descriptions>
+
+      <el-divider content-position="left">审批进度</el-divider>
+      <div v-if="historyLoading" v-loading="true" class="review-history__loading" />
+      <el-timeline v-else-if="approvalHistory.length" class="review-history">
+        <el-timeline-item
+          v-for="(node, index) in approvalHistory"
+          :key="`${node.stepNo ?? ''}-${index}`"
+          :timestamp="node.completedAt ? formatDateTime(node.completedAt) : ''"
+          placement="top"
+        >
+          <div class="review-history__head">
+            <span class="review-history__step">
+              {{ node.stepName || (node.stepNo != null ? `第 ${node.stepNo} 步` : '审批节点') }}
+            </span>
+            <el-tag
+              size="small"
+              effect="plain"
+              :type="node.action === 2 ? 'danger' : node.action === 1 ? 'success' : 'info'"
+            >
+              {{ node.actionLabel || '已处理' }}
+            </el-tag>
+            <span v-if="node.auditorName" class="review-history__auditor">
+              {{ node.auditorName }}
+            </span>
+          </div>
+          <p v-if="node.comment" class="review-history__comment">{{ node.comment }}</p>
+        </el-timeline-item>
+      </el-timeline>
+      <p v-else class="review-history__empty">暂无审批记录</p>
     </template>
 
     <!-- 编辑模式 -->
@@ -162,5 +242,45 @@ async function handleSave() {
 }
 :deep(.mb-16) {
   margin-bottom: 16px;
+}
+
+.review-history {
+  padding-left: 4px;
+}
+
+.review-history__loading {
+  min-height: 60px;
+}
+
+.review-history__head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.review-history__step {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--el-text-color-primary);
+}
+
+.review-history__auditor {
+  font-size: 12px;
+  color: var(--el-text-color-secondary);
+}
+
+.review-history__comment {
+  margin: 4px 0 0;
+  font-size: 13px;
+  line-height: 1.5;
+  color: var(--el-text-color-regular);
+  white-space: pre-wrap;
+}
+
+.review-history__empty {
+  margin: 0;
+  font-size: 13px;
+  color: var(--el-text-color-secondary);
 }
 </style>
