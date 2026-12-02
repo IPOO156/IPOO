@@ -12,6 +12,7 @@ import CompletenessBar from './components/CompletenessBar.vue'
 import DimensionPanel from './components/DimensionPanel.vue'
 import InterestPanel from './components/InterestPanel.vue'
 import SelfEvaluationPanel from './components/SelfEvaluationPanel.vue'
+import TeacherSuggestionsPanel from './components/TeacherSuggestionsPanel.vue'
 import { useArchiveExport } from './composables/useArchiveExport'
 import { useResumeExport } from './composables/useResumeExport'
 import GradeSummaryCard from './GradeSummaryCard.vue'
@@ -326,6 +327,8 @@ async function handleExportResume() {
     <InterestPanel :interests="interests" />
 
     <SelfEvaluationPanel />
+
+    <TeacherSuggestionsPanel />
 
     <!-- 简历模板（隐藏于屏幕外，用于导出 PDF） -->
     <div class="resume-render-area">

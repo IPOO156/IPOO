@@ -1,6 +1,5 @@
 import type { Component } from 'vue'
 import {
-  Archive,
   BarChart3,
   Bell,
   Building2,
@@ -10,6 +9,7 @@ import {
   LayoutDashboard,
   LayoutGrid,
   LayoutTemplate,
+  Megaphone,
   Settings,
   Users,
   Workflow,
@@ -100,6 +100,7 @@ export const ROLE_BASELINE_MODULES: Record<string, string[]> = {
     'teacher-dashboard',
     'messages',
     'archive-view',
+    'student-roster',
     'export-center',
     'heat-map',
     'system-settings',
@@ -140,15 +141,20 @@ export interface TeacherNavGroup {
 }
 
 /**
- * 侧栏分组（5 组）：从原 17 个平铺入口压缩而来。
- * 分组只影响展示顺序，不影响路由与权限判定。
+ * 侧栏分组（6 组）：按「每天使用频率」排序，而非按业务归类。
+ *
+ * 教师日常动线是「看待办 → 查学生 → 发信息 → 导出统计」，
+ * 因此把材料审核提到第 2 组，学生相关入口合并为「学生中心」，
+ * 低频的组织/系统配置沉到最后。分组只影响展示顺序，不影响路由与权限判定。
  */
 export const teacherNavGroups: TeacherNavGroup[] = [
-  { key: 'overview', label: '概览', icon: LayoutGrid, order: 10 },
-  { key: 'archive', label: '档案业务', icon: Archive, order: 20 },
-  { key: 'review', label: '审核与评估', icon: ClipboardCheck, order: 30 },
-  { key: 'org', label: '组织与人员', icon: Users, order: 40 },
-  { key: 'system', label: '系统', icon: Settings, order: 50 },
+  { key: 'overview', label: '工作台', icon: LayoutGrid, order: 10 },
+  { key: 'review', label: '待办审核', icon: ClipboardCheck, order: 20 },
+  { key: 'archive', label: '学生中心', icon: Users, order: 30 },
+  { key: 'notice', label: '通知公告', icon: Megaphone, order: 35 },
+  { key: 'data', label: '数据与导出', icon: BarChart3, order: 40 },
+  { key: 'org', label: '组织与人员', icon: Building2, order: 50 },
+  { key: 'system', label: '系统设置', icon: Settings, order: 60 },
 ]
 
 /** 教师端菜单项 */
@@ -220,7 +226,7 @@ export const teacherModules: TeacherModule[] = [
     id: 'archive-view',
     label: '学生档案',
     icon: Eye,
-    order: 20,
+    order: 30,
     routePrefix: '/teacher/archive-view',
     group: 'archive',
     // 教师/辅导员持 teacher:archive:view / student:view；
@@ -230,10 +236,37 @@ export const teacherModules: TeacherModule[] = [
     menuItems: [{ label: '学生档案', icon: Eye, path: '/teacher/archive-view' }],
   },
   {
+    id: 'student-roster',
+    label: '学生花名册',
+    icon: Users,
+    order: 31,
+    routePrefix: '/teacher/student-roster',
+    group: 'archive',
+    // 与「学生档案」同源数据权限：教师/辅导员持 teacher:archive:view / student:view，
+    // 管理员走 data:manage 过渡码。
+    permissions: ['teacher:archive:view', 'student:view', 'data:manage'],
+    description: '按授权范围查看全部学生与档案统计',
+    menuItems: [{ label: '学生花名册', icon: Users, path: '/teacher/student-roster' }],
+  },
+  {
+    // 原「系统设置 → 公告管理」页签独立入口。
+    // 页面内双页签：公告管理仅管理员可用（/admin/announcements 要求 admin）；
+    // 学生通知对所有可进入教师端的账号开放，后端按 role_scopes 限定可触达班级。
+    id: 'announcements',
+    label: '通知公告',
+    icon: Megaphone,
+    order: 36,
+    routePrefix: '/teacher/announcements',
+    group: 'notice',
+    permissions: [ANY_CODE],
+    description: '管理员发布公告，教师向授权班级发送通知',
+    menuItems: [{ label: '通知公告', icon: Megaphone, path: '/teacher/announcements' }],
+  },
+  {
     id: 'material-review',
     label: '材料审核',
     icon: ClipboardCheck,
-    order: 30,
+    order: 20,
     routePrefix: '/teacher/material-review',
     group: 'review',
     // 审核业务码由教师/辅导员持有；delegate:manage 为「审批委托」页签的码。
@@ -252,9 +285,9 @@ export const teacherModules: TeacherModule[] = [
     id: 'heat-map',
     label: '成果热力图',
     icon: BarChart3,
-    order: 35,
+    order: 42,
     routePrefix: '/teacher/heat-map',
-    group: 'review',
+    group: 'data',
     // statistics:view 尚未入库；教师/辅导员经 student:view、管理员经 data:manage 放行
     permissions: ['statistics:view', 'student:view', 'data:manage'],
     description: '学生成果数据热力图',
@@ -266,9 +299,9 @@ export const teacherModules: TeacherModule[] = [
     id: 'indicator-system',
     label: '指标体系',
     icon: Layers,
-    order: 45,
+    order: 43,
     routePrefix: '/teacher/indicator-system',
-    group: 'review',
+    group: 'data',
     permissions: ['indicator:manage', 'score:recalculate'],
     description: '能力维度、指标配置与评分重算',
     menuItems: [{ label: '指标体系', icon: Layers, path: '/teacher/indicator-system' }],
@@ -279,9 +312,9 @@ export const teacherModules: TeacherModule[] = [
     id: 'export-center',
     label: '档案导出',
     icon: LayoutTemplate,
-    order: 47,
+    order: 41,
     routePrefix: '/teacher/export-center',
-    group: 'archive',
+    group: 'data',
     permissions: [
       'export:execute',
       'export:research',
@@ -297,9 +330,9 @@ export const teacherModules: TeacherModule[] = [
     id: 'approval-flow',
     label: '审批流程',
     icon: Workflow,
-    order: 49,
+    order: 53,
     routePrefix: '/teacher/approval-flow',
-    group: 'review',
+    group: 'org',
     permissions: ['approval:flow:manage'],
     description: '审批流程配置',
     menuItems: [{ label: '审批流程', icon: Workflow, path: '/teacher/approval-flow' }],
@@ -309,7 +342,7 @@ export const teacherModules: TeacherModule[] = [
     id: 'account-role',
     label: '账号与角色',
     icon: Users,
-    order: 50,
+    order: 51,
     routePrefix: '/teacher/account-role',
     group: 'org',
     // 账号写操作走 user:manage；角色管理走 system:role:manage。持任一码即可进入。
@@ -321,7 +354,7 @@ export const teacherModules: TeacherModule[] = [
     id: 'org-management',
     label: '组织架构',
     icon: Building2,
-    order: 63,
+    order: 52,
     routePrefix: '/teacher/org-management',
     group: 'org',
     permissions: ['org:manage'],
@@ -334,7 +367,7 @@ export const teacherModules: TeacherModule[] = [
     id: 'system-settings',
     label: '系统设置',
     icon: Settings,
-    order: 80,
+    order: 70,
     routePrefix: '/teacher/system-settings',
     group: 'system',
     permissions: [
