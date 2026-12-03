@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import type { MenuInstance } from 'element-plus'
+import type { TeacherMenuItem } from '@/shared/config/teacherModuleRegistry'
 import { ElMessage } from 'element-plus'
 import { ChevronLeft, ChevronRight } from 'lucide-vue-next'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import logoIconDark from '@/assets/logo/logo-icon-dark.png'
 import logoIcon from '@/assets/logo/logo-icon.png'
 import { useTeacherAuthz } from '@/shared/composables/useTeacherAuthz'
 import { findMenuItemByRoute, menuItems } from '@/shared/constants/menu'
-import { useAppStore, useThemeStore, useUserStore } from '@/stores/stores'
+import { useAppStore, useTeacherTodoStore, useThemeStore, useUserStore } from '@/stores/stores'
 
 const route = useRoute()
 const router = useRouter()
@@ -16,7 +17,8 @@ const appStore = useAppStore()
 const userStore = useUserStore()
 const themeStore = useThemeStore()
 // 教师端菜单按 /auth/me 的权限码过滤（见 teacherModuleRegistry）
-const { menuGroups, baselineFallback } = useTeacherAuthz()
+const { menuGroups, baselineFallback, canAccessModule } = useTeacherAuthz()
+const todoStore = useTeacherTodoStore()
 
 /**
  * 授权数据未就绪时的非阻断提示（每次进入应用至多一次）。
@@ -91,6 +93,48 @@ watch(
 // 侧栏保留统一品牌名；管理员 / 教师身份由顶栏角色标签区分，避免出现不自然的拼接标题。
 const sidebarTitle = '档鉴未来'
 
+/* ── 待办角标：材料审核显示待处理总数 ── */
+const pendingBadge = computed(() => {
+  const count = todoStore.pendingCount
+  if (count <= 0) return ''
+  return count > 99 ? '99+' : String(count)
+})
+
+function itemBadge(item: TeacherMenuItem): string {
+  return item.moduleId === 'material-review' ? pendingBadge.value : ''
+}
+
+let todoTimer: ReturnType<typeof setInterval> | null = null
+
+function syncTodoBadge(force = false) {
+  if (!isTeacher.value || !canAccessModule('material-review')) return
+  void todoStore.refresh(force)
+}
+
+// 权限信息（/auth/me）可能晚于侧栏挂载，这里等「材料审核」可见后再拉取
+watch(
+  () => canAccessModule('material-review'),
+  (allowed) => {
+    if (allowed) syncTodoBadge(true)
+  },
+  { immediate: true },
+)
+
+// 审批/退回后通常伴随路由变化，进入列表即刷新（store 内已做节流）
+watch(
+  () => route.path,
+  () => syncTodoBadge(),
+)
+
+onMounted(() => {
+  // 页面长时间停留时靠轮询兜底，避免角标长期停在旧值
+  todoTimer = setInterval(() => syncTodoBadge(true), 60_000)
+})
+
+onUnmounted(() => {
+  if (todoTimer) clearInterval(todoTimer)
+})
+
 function handleMenuSelect(index: string) {
   // 聚合页点击当前入口时保留页内 ?tab=；仅在不同页面间跳转
   if (index === route.path) return
@@ -141,7 +185,10 @@ function handleMenuSelect(index: string) {
           </template>
           <el-menu-item v-for="item in entry.items" :key="item.path" :index="item.path!">
             <template #title>
-              <span>{{ item.label }}</span>
+              <span class="sidebar__item-title">
+                <span class="sidebar__item-label">{{ item.label }}</span>
+                <span v-if="itemBadge(item)" class="sidebar__badge">{{ itemBadge(item) }}</span>
+              </span>
             </template>
           </el-menu-item>
         </el-sub-menu>
@@ -403,6 +450,35 @@ function handleMenuSelect(index: string) {
         padding: 0 8px !important;
       }
     }
+  }
+
+  &__item-title {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    width: 100%;
+  }
+
+  &__item-label {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* 待办数字角标：只用于「材料审核」，数量为 0 时不渲染 */
+  &__badge {
+    flex-shrink: 0;
+    min-width: 18px;
+    height: 18px;
+    padding: 0 5px;
+    border-radius: 9px;
+    background: var(--el-color-danger);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 600;
+    line-height: 18px;
+    text-align: center;
   }
 
   &__footer {

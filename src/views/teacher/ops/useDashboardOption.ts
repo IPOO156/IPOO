@@ -40,6 +40,20 @@ export function useDashboardOption(params: {
    */
   const quickLinkCandidates = [
     {
+      moduleId: 'material-review',
+      label: '材料审核',
+      icon: ClipboardCheck,
+      path: '/teacher/material-review',
+      desc: '处理学生提交的申报',
+    },
+    {
+      moduleId: 'student-roster',
+      label: '找学生',
+      icon: Users,
+      path: '/teacher/student-roster',
+      desc: '按姓名 / 学号快速查找',
+    },
+    {
       moduleId: 'archive-view',
       label: '学生档案',
       icon: Eye,
@@ -52,13 +66,6 @@ export function useDashboardOption(params: {
       icon: Download,
       path: '/teacher/export-center',
       desc: '导出学生档案数据',
-    },
-    {
-      moduleId: 'material-review',
-      label: '材料审核',
-      icon: ClipboardCheck,
-      path: '/teacher/material-review',
-      desc: '审核学生提交的材料',
     },
     {
       moduleId: 'heat-map',

@@ -5,6 +5,7 @@ import type {
   AuditBatchResult,
   AuditHistoryItem,
   AuditHistoryQuery,
+  AuditHistorySnapshot,
   AuditPendingDetail,
   AuditPendingItem,
   AuditPendingQuery,
@@ -13,6 +14,9 @@ import type {
   AuditRejectTemplate,
   AuditRevokePayload,
   AuditRevokeResult,
+  AuditTransferCandidate,
+  AuditTransferPayload,
+  AuditTransferResult,
   PageResult,
 } from '@/shared/types/teacher'
 import request from './request'
@@ -67,6 +71,24 @@ export function getAuditRejectTemplates(): Promise<AuditRejectTemplate[]> {
   return request.get('/teacher/audits/reject-templates')
 }
 
+/** 转交候选人（GET /teacher/audits/{taskId}/transfer-candidates） */
+export function listAuditTransferCandidates(taskId: number): Promise<AuditTransferCandidate[]> {
+  return request.get(`/teacher/audits/${taskId}/transfer-candidates`)
+}
+
+/** 指定下一审批人的候选人（GET /teacher/audits/{taskId}/next-auditor-candidates） */
+export function listAuditNextAuditorCandidates(taskId: number): Promise<AuditTransferCandidate[]> {
+  return request.get(`/teacher/audits/${taskId}/next-auditor-candidates`)
+}
+
+/** 转交待审核任务（POST /teacher/audits/{taskId}/transfer） */
+export function transferAuditTask(
+  taskId: number,
+  payload: AuditTransferPayload,
+): Promise<AuditTransferResult> {
+  return request.post(`/teacher/audits/${taskId}/transfer`, payload)
+}
+
 /** 撤销已审核记录（接口层面仅 admin 角色可调） */
 export function revokeAuditTask(
   taskId: number,
@@ -79,4 +101,9 @@ export function revokeAuditTask(
 
 export function listAuditHistory(params: AuditHistoryQuery): Promise<PageResult<AuditHistoryItem>> {
   return request.get('/teacher/audits/history', { params })
+}
+
+/** 获取审核记录的申报快照；快照缺失时 snapshotAvailable=false，由前端回退 */
+export function getAuditHistorySnapshot(auditId: number): Promise<AuditHistorySnapshot> {
+  return request.get(`/teacher/audits/history/${auditId}/snapshot`)
 }

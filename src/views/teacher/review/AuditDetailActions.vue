@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { CheckCircle2, ChevronLeft, ChevronRight, XCircle } from 'lucide-vue-next'
+import { CheckCircle2, ChevronLeft, ChevronRight, Send, XCircle } from 'lucide-vue-next'
 
 defineProps<{
   canPrev: boolean
@@ -11,6 +11,7 @@ defineProps<{
 const emit = defineEmits<{
   (e: 'prev'): void
   (e: 'next'): void
+  (e: 'transfer'): void
   (e: 'reject'): void
   (e: 'approve'): void
 }>()
@@ -27,6 +28,7 @@ const emit = defineEmits<{
       </el-button>
     </div>
     <div class="audit-detail__actions">
+      <el-button v-if="hasDetail" plain :icon="Send" @click="emit('transfer')"> 转交 </el-button>
       <el-button
         v-if="hasDetail"
         type="danger"

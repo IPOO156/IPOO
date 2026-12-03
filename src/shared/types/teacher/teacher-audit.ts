@@ -2,6 +2,7 @@
  * 教师端/管理端 API 类型 —— 教师端待审核任务与审核历史（/teacher/audits）
  */
 import type { PageQuery } from './common-types'
+import type { TeacherActivityDetail } from './teacher-student'
 
 /* ===================== 教师端-待审核任务（/teacher/audits）===================== */
 
@@ -115,6 +116,8 @@ export interface AuditPendingDetail {
   archiveType: string
   approvableId: number
   title: string
+  /** 学生对已通过记录发起更正时填写的原因（仅档案更正场景非空） */
+  correctionReason?: string | null
   applicant: AuditApplicant | null
   baseInfo: AuditBaseInfo | null
   detail: Record<string, unknown>
@@ -214,13 +217,50 @@ export interface AuditHistoryQuery extends PageQuery {
 /** 5.1 审核历史列表项（后端 @JsonInclude(NON_NULL)，关联解析缺失的字段可能缺省） */
 export interface AuditHistoryItem {
   auditId: number
+  /** 已通过记录关联的待办任务 ID，仅用于管理员撤销；其他动作恒为 null */
+  taskId: number | null
   type: string
   archiveType: string | null
   title: string | null
   studentName: string | null
   studentNo: string | null
+  /** 学生用户 ID（打开申报详情用） */
+  studentId?: number | null
+  /** 申报主键（打开申报详情用） */
+  approvableId?: number | null
   action: number
   actionLabel: string | null
   comment: string | null
   auditedAt: string
+}
+
+/** GET /teacher/audits/history/{auditId}/snapshot 响应 */
+export interface AuditHistorySnapshot {
+  /** 是否存在审核时快照；false 表示记录产生于快照功能上线前 */
+  snapshotAvailable: boolean
+  /** 审核动作发生时间（ISO 8601） */
+  snapshotAt?: string | null
+  /** 审核时的申报详情；无快照时为 null */
+  detail?: TeacherActivityDetail | null
+}
+
+/* ===================== 4.8 转交待审核任务 ===================== */
+
+export interface AuditTransferCandidate {
+  userId: number
+  name: string | null
+  userNo: string | null
+}
+
+export interface AuditTransferPayload {
+  targetAuditorId: number
+  comment?: string
+  version?: number
+}
+
+export interface AuditTransferResult {
+  taskId: number
+  approvableId: number
+  targetAuditorId: number
+  transferredAt: string
 }

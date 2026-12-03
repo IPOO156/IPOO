@@ -4,6 +4,7 @@ import type {
   SemesterItem,
   TeacherDashboardData,
   TeacherDashboardOverview,
+  TeacherStudentListItem,
 } from '@/shared/types/teacher'
 /**
  * TeacherDashboard - 教师端工作台
@@ -19,7 +20,7 @@ import type {
  * 不做渐变欢迎区、图标卡片或入场动画。
  */
 import { ElMessage } from 'element-plus'
-import { RefreshCw } from 'lucide-vue-next'
+import { ArrowRight, RefreshCw, Search } from 'lucide-vue-next'
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import {
@@ -29,6 +30,7 @@ import {
   getTeacherDashboardOverview,
   getTeacherStatisticsDashboard,
   listMessages,
+  listTeacherStudents,
   refreshAdminStatistics,
   refreshTeacherStatistics,
 } from '@/shared/api/teacher-api'
@@ -167,50 +169,128 @@ const pendingMeta = computed(() => {
   return parts.length ? parts.join(' · ') : '当前没有待办'
 })
 
-const kpis = computed(() => {
-  const pendingReview = dashboardData.value?.pendingCount ?? null
-  const list = [
-    {
-      label: '待处理事项',
-      value: pendingTotal.value,
-      unit: '项',
-      meta: pendingMeta.value,
-      tone: 'warning' as const,
-      alert: pendingTotal.value != null && pendingTotal.value > 0,
-    },
-    {
-      label: '在库学生',
-      value: dashboardData.value?.studentCount ?? null,
-      unit: '人',
-      meta: useAdminStats.value ? '全校统计范围' : teacherDash.value?.scopeName || scopeText.value,
-      tone: 'info' as const,
-      alert: false,
-    },
-    {
-      label: '待审核',
-      value: pendingReview,
-      unit: '份',
-      meta: '档案数据概览',
-      tone: 'warning' as const,
-      alert: pendingReview != null && pendingReview > 0,
-    },
-    {
-      label: '今日审核',
-      value: dashboardOverview.value?.todayAudited ?? null,
-      unit: '份',
-      meta: todayDate.value,
-      tone: 'success' as const,
-      alert: false,
-    },
-  ]
+/**
+ * 今日重点三张卡：用真实数据替代原四等分 KPI。
+ * 管理员先看治理规模（在库学生），教师先看自己的待办队列。
+ */
+const focusCards = computed(() => {
+  const pending = pendingTotal.value
+  const today = dashboardOverview.value?.todayAudited ?? null
+  const students = dashboardData.value?.studentCount ?? null
+  const reviewPath = canAccessModule('material-review') ? '/teacher/material-review' : ''
+  const studentPath = canAccessModule('student-roster')
+    ? '/teacher/student-roster'
+    : '/teacher/archive-view'
 
-  // 管理员看的是「治理规模」，主指标给在库学生；教师看的是「待审队列」，主指标给待处理事项。
-  if (isAdmin.value) {
-    const lead = list.splice(1, 1)[0]
-    return [lead, ...list]
+  const pendingCard = {
+    key: 'pending',
+    label: isAdmin.value ? '待处理事项' : '待我审核',
+    value: pending,
+    unit: '项',
+    hint: pendingMeta.value,
+    path: reviewPath,
+    tone: 'warning' as const,
   }
-  return list
+  const todayCard = {
+    key: 'today',
+    label: '今日已审',
+    value: today,
+    unit: '份',
+    hint: todayDate.value,
+    path: reviewPath,
+    tone: 'success' as const,
+  }
+  const studentCard = {
+    key: 'students',
+    label: '在库学生',
+    value: students,
+    unit: '人',
+    hint: useAdminStats.value ? '全校统计范围' : scopeText.value,
+    path: studentPath,
+    tone: 'info' as const,
+  }
+
+  return isAdmin.value
+    ? [studentCard, pendingCard, todayCard]
+    : [pendingCard, todayCard, studentCard]
 })
+
+/** 快捷操作：按日常使用频率取前 4 个，按钮做大，降低寻找与误点成本 */
+const quickPriority = [
+  'material-review',
+  'student-roster',
+  'archive-view',
+  'export-center',
+  'heat-map',
+  'account-role',
+  'system-settings',
+]
+const primaryQuickLinks = computed(() =>
+  [...quickLinks.value]
+    .sort((a, b) => quickPriority.indexOf(a.moduleId) - quickPriority.indexOf(b.moduleId))
+    .slice(0, 4),
+)
+
+// ── 学生快速查找 ──
+const studentKeyword = ref('')
+const studentSearching = ref(false)
+const studentSearchOpen = ref(false)
+const studentResults = ref<TeacherStudentListItem[]>([])
+const studentSearchSeq = ref(0)
+let studentSearchTimer: ReturnType<typeof setTimeout> | null = null
+
+function onStudentKeywordInput() {
+  const keyword = studentKeyword.value.trim()
+  if (studentSearchTimer) clearTimeout(studentSearchTimer)
+  if (!keyword) {
+    studentResults.value = []
+    studentSearchOpen.value = false
+    return
+  }
+  studentSearchTimer = setTimeout(() => void searchStudents(keyword), 300)
+}
+
+async function searchStudents(keyword: string) {
+  const seq = ++studentSearchSeq.value
+  studentSearching.value = true
+  studentSearchOpen.value = true
+  try {
+    const res = await listTeacherStudents({ keyword, page: 1, per_page: 6 })
+    if (seq !== studentSearchSeq.value) return
+    studentResults.value = res.list ?? []
+  } catch {
+    if (seq !== studentSearchSeq.value) return
+    studentResults.value = []
+  } finally {
+    if (seq === studentSearchSeq.value) studentSearching.value = false
+  }
+}
+
+function openStudent(student: TeacherStudentListItem) {
+  studentSearchOpen.value = false
+  studentKeyword.value = ''
+  studentResults.value = []
+  void router.push(`/teacher/student-detail/${student.userId}`)
+}
+
+function handleStudentSearchEnter() {
+  const first = studentResults.value[0]
+  if (first) openStudent(first)
+}
+
+/** 失焦后延迟关闭，保证点击下拉结果时先触发 click */
+function handleStudentSearchBlur() {
+  window.setTimeout(() => {
+    studentSearchOpen.value = false
+  }, 150)
+}
+
+function handleStudentSearchFocus() {
+  if (studentKeyword.value.trim()) studentSearchOpen.value = true
+}
+
+// 档案数据概览默认折叠，把第一屏留给待办与查找
+const dataCollapse = ref<string[]>([])
 
 const dataMetrics = computed(() => {
   const rejected = teacherDash.value?.rejectedCount ?? null
@@ -361,46 +441,88 @@ onMounted(() => {
       </div>
       <div class="mc-page-head__actions">
         <el-button :icon="RefreshCw" :loading="refreshing" @click="refreshAll">刷新数据</el-button>
-        <el-button
-          v-if="canAccessModule('archive-view')"
-          type="primary"
-          @click="router.push('/teacher/archive-view')"
-        >
-          查看档案
-        </el-button>
       </div>
     </div>
 
-    <!-- 待办提醒：仅有待办时出现，浅琥珀底 + 深琥珀文字 -->
-    <div v-if="pendingTotal" class="dash-notice">
-      你有 {{ pendingTotal }} 项待处理事项，建议优先处理待审核档案。
-    </div>
+    <!-- 学生快速查找：常驻第一屏 -->
+    <section class="dash-search">
+      <el-input
+        v-model="studentKeyword"
+        size="large"
+        clearable
+        :prefix-icon="Search"
+        placeholder="输入姓名 / 学号 / 班级，快速找到学生"
+        @input="onStudentKeywordInput"
+        @keyup.enter="handleStudentSearchEnter"
+        @keydown.esc="studentSearchOpen = false"
+        @blur="handleStudentSearchBlur"
+        @focus="handleStudentSearchFocus"
+      />
+      <div v-if="studentSearchOpen" class="dash-search__panel">
+        <div v-if="studentSearching" class="dash-search__tip">正在查找…</div>
+        <template v-else-if="studentResults.length">
+          <button
+            v-for="student in studentResults"
+            :key="student.userId"
+            type="button"
+            class="dash-search__item"
+            @mousedown.prevent="openStudent(student)"
+          >
+            <span class="dash-search__name">{{ student.name || '未命名学生' }}</span>
+            <span class="dash-search__meta">
+              {{ [student.studentNo, student.className].filter(Boolean).join(' · ') || '—' }}
+            </span>
+            <ArrowRight :size="16" class="dash-search__arrow" />
+          </button>
+        </template>
+        <div v-else class="dash-search__tip">未找到匹配学生，请检查姓名或学号</div>
+      </div>
+    </section>
 
-    <!-- KPI 条 -->
-    <div class="dash-kpis">
-      <div
-        v-for="(item, index) in kpis"
-        :key="item.label"
-        class="dash-kpis__item"
-        :class="[`dash-kpis__item--${item.tone}`, { 'dash-kpis__item--lead': index === 0 }]"
+    <!-- 今日重点：3 张大卡，直接对应下一步动作 -->
+    <section class="dash-focus">
+      <button
+        v-for="card in focusCards"
+        :key="card.key"
+        type="button"
+        class="dash-focus__card"
+        :class="`dash-focus__card--${card.tone}`"
+        :disabled="!card.path"
+        @click="card.path && router.push(card.path)"
       >
-        <span class="dash-kpis__label">{{ item.label }}</span>
-        <span class="dash-kpis__value mc-num" :class="{ 'dash-kpis__value--alert': item.alert }">
-          {{ displayValue(item.value) }}<small v-if="item.value != null">{{ item.unit }}</small>
+        <span class="dash-focus__label">{{ card.label }}</span>
+        <span class="dash-focus__value mc-num">
+          {{ displayValue(card.value) }}<small v-if="card.value != null">{{ card.unit }}</small>
         </span>
-        <span class="dash-kpis__meta">{{ item.meta }}</span>
-      </div>
-    </div>
+        <span class="dash-focus__hint">{{ card.hint }}</span>
+      </button>
+    </section>
 
-    <!-- 档案数据概览 -->
-    <section class="dash-data">
-      <div class="dash-data__head">
-        <div>
-          <h3 class="dash-data__title">档案数据概览</h3>
-          <p class="dash-data__sub">
+    <!-- 快捷操作：只保留最常用的 4 个，按钮做大 -->
+    <section class="dash-quick">
+      <div class="dash-quick__grid">
+        <button
+          v-for="link in primaryQuickLinks"
+          :key="link.path"
+          type="button"
+          class="dash-quick__item"
+          @click="router.push(link.path)"
+        >
+          <component :is="link.icon" :size="22" class="dash-quick__icon" />
+          <span class="dash-quick__label">{{ link.label }}</span>
+        </button>
+      </div>
+    </section>
+
+    <!-- 档案数据概览：默认折叠，按需展开 -->
+    <el-collapse v-model="dataCollapse" class="dash-collapse">
+      <el-collapse-item name="data">
+        <template #title>
+          <span class="dash-collapse__title">档案数据概览</span>
+          <span class="dash-collapse__sub">
             {{ semesterLabel }} · {{ useAdminStats ? '全校' : teacherDash?.scopeName || scopeText }}
-          </p>
-        </div>
+          </span>
+        </template>
         <div class="dash-data__tools">
           <el-select
             v-model="dashSemesterId"
@@ -419,34 +541,34 @@ onMounted(() => {
             刷新快照
           </el-button>
         </div>
-      </div>
 
-      <div v-loading="dashboardLoading" class="dash-data__body">
-        <div class="dash-metrics">
-          <div v-for="metric in dataMetrics" :key="metric.label" class="dash-metric">
-            <span class="dash-metric__label">{{ metric.label }}</span>
+        <div v-loading="dashboardLoading" class="dash-data__body">
+          <div class="dash-metrics">
+            <div v-for="metric in dataMetrics" :key="metric.label" class="dash-metric">
+              <span class="dash-metric__label">{{ metric.label }}</span>
+              <span
+                class="dash-metric__value mc-num"
+                :class="{ 'dash-metric__value--danger': metric.alertDanger }"
+              >
+                {{ displayValue(metric.value) }}
+              </span>
+              <span class="dash-metric__sub">{{ metric.sub }}</span>
+            </div>
+          </div>
+
+          <div v-if="dashboardData?.dimensionAvgScores?.length" class="dash-dims">
+            <span class="dash-dims__label">画像维度平均分</span>
             <span
-              class="dash-metric__value mc-num"
-              :class="{ 'dash-metric__value--danger': metric.alertDanger }"
+              v-for="d in dashboardData.dimensionAvgScores"
+              :key="d.dimensionCode"
+              class="dash-dims__item"
             >
-              {{ displayValue(metric.value) }}
+              {{ d.dimensionName }} <b class="mc-num">{{ d.avgScore ?? '-' }}</b>
             </span>
-            <span class="dash-metric__sub">{{ metric.sub }}</span>
           </div>
         </div>
-
-        <div v-if="dashboardData?.dimensionAvgScores?.length" class="dash-dims">
-          <span class="dash-dims__label">画像维度平均分</span>
-          <span
-            v-for="d in dashboardData.dimensionAvgScores"
-            :key="d.dimensionCode"
-            class="dash-dims__item"
-          >
-            {{ d.dimensionName }} <b class="mc-num">{{ d.avgScore ?? '-' }}</b>
-          </span>
-        </div>
-      </div>
-    </section>
+      </el-collapse-item>
+    </el-collapse>
 
     <!-- 待办 + 快捷入口 / 我的权限 -->
     <div class="dash-grid">
@@ -498,30 +620,6 @@ onMounted(() => {
       </section>
 
       <aside class="dash-side">
-        <section class="dash-card">
-          <div class="dash-card__head">
-            <h3 class="dash-card__title">快捷入口</h3>
-          </div>
-          <div class="dash-card__body">
-            <div class="quick-grid">
-              <button
-                v-for="link in quickLinks"
-                :key="link.path"
-                type="button"
-                class="quick-link"
-                :title="link.desc"
-                @click="router.push(link.path)"
-              >
-                <component :is="link.icon" :size="16" class="quick-link__icon" />
-                <span class="quick-link__main">
-                  <span class="quick-link__label">{{ link.label }}</span>
-                  <span class="quick-link__desc">{{ link.desc }}</span>
-                </span>
-              </button>
-            </div>
-          </div>
-        </section>
-
         <section class="dash-card">
           <div class="dash-card__head">
             <h3 class="dash-card__title">我的角色与数据范围</h3>

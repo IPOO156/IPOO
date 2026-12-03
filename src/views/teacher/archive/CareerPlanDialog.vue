@@ -10,6 +10,7 @@ import { MessageSquarePlus, XCircle } from 'lucide-vue-next'
 import { computed, reactive, ref, watch } from 'vue'
 
 import { submitTeacherCareerFeedback } from '@/shared/api/teacher-api'
+import CareerPlanBody from './CareerPlanBody.vue'
 
 const props = defineProps<{
   modelValue: boolean
@@ -75,7 +76,11 @@ async function handleSubmit() {
             {{ plan.statusLabel }}
           </el-tag>
         </div>
-        <p class="cpd__meta">{{ plan.semesterName || '' }}</p>
+        <p class="cpd__meta">
+          {{ plan.semesterName || '' }}
+          <span v-if="plan.currentVersion"> · 当前版本 V{{ plan.currentVersion }}</span>
+          <span v-if="plan.submitCount"> · 已提交 {{ plan.submitCount }} 次</span>
+        </p>
         <div class="cpd__progress-row">
           <span class="cpd__progress-label">完成进度</span>
           <el-progress
@@ -95,6 +100,22 @@ async function handleSubmit() {
         <div v-if="plan.requirement" class="cpd__section">
           <p class="cpd__section-title">规划要求</p>
           <p class="cpd__text">{{ plan.requirement }}</p>
+        </div>
+
+        <div class="cpd__section">
+          <p class="cpd__section-title">目标与行动</p>
+          <CareerPlanBody :goals="plan.goals" :reflections="plan.reflections" />
+        </div>
+
+        <div v-if="plan.versionHistory?.length" class="cpd__section">
+          <p class="cpd__section-title">版本历史</p>
+          <div class="cpd__versions">
+            <div v-for="v in plan.versionHistory" :key="v.version ?? 0" class="cpd__version">
+              <span class="mc-num">V{{ v.version ?? '-' }}</span>
+              <el-tag size="small" effect="plain">{{ v.statusLabel ?? '-' }}</el-tag>
+              <span class="cpd__version-time">{{ v.createdAt ?? '' }}</span>
+            </div>
+          </div>
         </div>
 
         <div class="cpd__section">
@@ -238,6 +259,25 @@ async function handleSubmit() {
   &__feedback-time {
     font-size: 12px;
     color: var(--el-text-color-placeholder);
+  }
+
+  &__versions {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  &__version {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--el-text-color-regular);
+  }
+
+  &__version-time {
+    margin-left: auto;
+    color: var(--el-text-color-secondary);
   }
 
   &__feedback-text {
