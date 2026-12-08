@@ -356,6 +356,11 @@ function clearHoverMarks(): void {
 }
 
 function startWait(target?: Element): void {
+  // 光标未启用时直接跳过：request.ts 的全局请求计数不区分光标开关，
+  // 若此处仍进入动画，会每帧改写 <html> 上的 --bc-wait，
+  // 而 `.bc-busy *` 命中整棵文档树，等于每次请求期间都做全文档样式重算，
+  // 页面切换（必发请求）会明显卡顿。禁用态交给浏览器原生光标即可。
+  if (!enabled) return
   stopWait()
   const el = target ?? document.documentElement
   waitTarget = el
