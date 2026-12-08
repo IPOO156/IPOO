@@ -14,7 +14,16 @@ import type {
   SemesterSavePayload,
 } from '@/shared/types/teacher'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { ClipboardCheck, Download, FileUp, Plus, RefreshCw, Search, Upload } from 'lucide-vue-next'
+import {
+  ClipboardCheck,
+  Download,
+  FileUp,
+  History,
+  Plus,
+  RefreshCw,
+  Search,
+  Upload,
+} from 'lucide-vue-next'
 
 import { computed, onMounted, reactive, ref } from 'vue'
 import DateRangePicker from '@/components/ui/DateRangePicker.vue'
@@ -35,6 +44,7 @@ import { useTeacherAuthz } from '@/shared/composables/useTeacherAuthz'
 import { useTeacherMe } from '@/shared/composables/useTeacherMe'
 import { COMMON_STATUS } from '@/shared/constants/dict'
 import { formatDateTime } from '@/shared/utils/time'
+import SemesterImportRecords from './SemesterImportRecords.vue'
 
 // ── 2. 类型/接口定义 ──
 type DateRange = [string, string] | null
@@ -81,6 +91,8 @@ const MAX_IMPORT_SIZE_MB = 10
 const importOverwrite = ref(false)
 const importResult = ref<SemesterImportResult | null>(null)
 const resultDialogVisible = ref(false)
+// 学期导入历史（GET /admin/semesters/import-records）
+const recordsVisible = ref(false)
 
 // ── 6. Computed ──
 const dialogTitle = computed(() => (isEdit.value ? '编辑学期' : '新增学期'))
@@ -324,10 +336,10 @@ function openImportResult() {
           >导入学期</el-button
         >
         <!--
-          「导入结果」是**页面级**的（本次会话最近一次批量导入的统计），不是某一行的属性，
+          「本次导入结果」是**页面级**的（本次会话最近一次批量导入的统计），不是某一行的属性，
           原先挂在每行操作列会让人以为是该行的导入结果（点击后提示「请先执行导入」）。
-          后端无导入历史接口（无「按批次查导入记录」的端点），故此处只保留本次会话结果，
-          且无结果时按钮置灰，不再给出点了必然提示的入口。
+          历史批次改由「导入记录」查询（GET /admin/semesters/import-records）；
+          本次结果按钮在无结果时置灰，不再给出点了必然提示的入口。
         -->
         <el-button
           v-if="canImport"
@@ -336,6 +348,9 @@ function openImportResult() {
           @click="openImportResult"
         >
           本次导入结果
+        </el-button>
+        <el-button v-if="canImport" :icon="History" @click="recordsVisible = true">
+          导入记录
         </el-button>
       </div>
     </div>
@@ -555,6 +570,9 @@ function openImportResult() {
       </template>
       <el-empty v-else description="暂无导入结果" :image-size="72" />
     </el-dialog>
+
+    <!-- 学期导入历史（按批次查询，可查看失败明细） -->
+    <SemesterImportRecords v-model="recordsVisible" />
   </div>
 </template>
 

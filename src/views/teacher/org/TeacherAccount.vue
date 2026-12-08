@@ -2,7 +2,7 @@
 /**
  * TeacherAccount - 教师账号管理
  *
- * 对接后端 /admin/users（roleId=3 教师），支持按关键词/状态筛选与分页；
+ * 对接后端 /admin/users（按角色编码 teacher 解析 roleId），支持按关键词/状态筛选与分页；
  * 重置密码对接 PUT /admin/users/{id}/password/reset，
  * 启停账号对接 PUT /admin/users/{id}/status。
  */
@@ -15,6 +15,7 @@ import EmptyState from '@/components/ui/EmptyState.vue'
 import RowActions from '@/components/ui/RowActions.vue'
 import {
   getUserDetail,
+  listAllRoles,
   listUsers,
   resetUserPassword,
   updateUser,
@@ -35,11 +36,35 @@ const perPage = ref(10)
 
 const search = reactive({ keyword: '', status: '' })
 
+/** 教师角色 id：按角色编码解析，避免线上角色 id 与种子不一致时查错数据 */
+const teacherRoleId = ref<number | null>(null)
+
+async function init() {
+  try {
+    const roles = await listAllRoles()
+    teacherRoleId.value = roles.find((r) => r.roleCode === 'teacher')?.roleId ?? null
+  } catch {
+    teacherRoleId.value = null
+  }
+  if (teacherRoleId.value == null) {
+    users.value = []
+    total.value = 0
+    ElMessage.error('未获取到教师角色信息，请刷新后重试')
+    return
+  }
+  await load()
+}
+
 async function load() {
+  if (teacherRoleId.value == null) {
+    users.value = []
+    total.value = 0
+    return
+  }
   loading.value = true
   try {
     const res = await listUsers({
-      roleId: 3,
+      roleId: teacherRoleId.value,
       keyword: search.keyword || undefined,
       status: search.status === '' ? undefined : Number(search.status),
       page: page.value,
@@ -215,7 +240,7 @@ async function handleSaveEdit() {
   }
 }
 
-onMounted(() => void load())
+onMounted(() => void init())
 </script>
 
 <template>

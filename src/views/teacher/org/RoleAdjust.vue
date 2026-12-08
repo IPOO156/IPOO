@@ -3,8 +3,8 @@
  * RoleAdjust - 管理权限 · 职位调整
  *
  * 对接后端：
- *  - GET /admin/users（roleId=3 teacher）拉取教师账号列表
- *  - PUT /admin/users/{id}/roles 覆盖式调整角色（admin=[2] / teacher=[3]）
+ *  - GET /admin/users（按 roleCode=teacher 解析 roleId）拉取教师账号列表
+ *  - PUT /admin/users/{id}/roles 覆盖式调整角色（roleId 统一从 GET /admin/roles 按 code 解析）
  *
  * 账号类型与后端角色码严格对齐（admin / teacher），前端不再暴露"审核员"开关——
  * 审核能力由管理员在"审批流程 → 步骤配置"里直接选择哪个角色可以审核。
@@ -12,28 +12,31 @@
 import type { ScopeConfigItem, UserListItem } from '@/shared/types/teacher'
 import { ElMessage } from 'element-plus'
 import { RefreshCw, Search } from 'lucide-vue-next'
-import { computed, onMounted, reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 import {
   getUserDetail,
+  listAllClasses,
+  listAllRoles,
+  listColleges,
+  listMajors,
   listUsers,
   updateUserRoles,
   updateUserScopes,
 } from '@/shared/api/teacher-api'
 
 import { useFirstLoadStagger } from '@/shared/composables/useFirstLoadStagger'
-import { useTeacherMe } from '@/shared/composables/useTeacherMe'
 
 const props = defineProps<{ embed?: boolean }>()
-
-const ROLE_IDS: Record<string, number[]> = {
-  admin: [2],
-  teacher: [3],
-}
 
 const ROLE_LABELS: Record<string, string> = {
   admin: '管理员',
   teacher: '教师',
 }
+
+/** 角色编码 → roleId（来自 GET /admin/roles），避免线上角色 id 与种子不一致 */
+const roleIdByCode = ref<Record<string, number>>({})
+/** 教师角色 id：教师列表按该 id 查询，未解析成功时不发起查询（避免查出全量用户） */
+const teacherRoleId = ref<number | null>(null)
 
 const loading = ref(false)
 const users = ref<UserListItem[]>([])
@@ -44,11 +47,34 @@ const page = ref(1)
 const perPage = ref(10)
 const search = reactive({ keyword: '' })
 
+async function init() {
+  try {
+    const roles = await listAllRoles()
+    roleIdByCode.value = Object.fromEntries(roles.map((r) => [r.roleCode, r.roleId]))
+    teacherRoleId.value = roleIdByCode.value.teacher ?? null
+  } catch {
+    roleIdByCode.value = {}
+    teacherRoleId.value = null
+  }
+  if (teacherRoleId.value == null) {
+    users.value = []
+    total.value = 0
+    ElMessage.error('未获取到教师角色信息，请刷新后重试')
+    return
+  }
+  await load()
+}
+
 async function load() {
+  if (teacherRoleId.value == null) {
+    users.value = []
+    total.value = 0
+    return
+  }
   loading.value = true
   try {
     const res = await listUsers({
-      roleId: 3,
+      roleId: teacherRoleId.value,
       keyword: search.keyword || undefined,
       page: page.value,
       per_page: perPage.value,
@@ -114,7 +140,12 @@ async function handleSaveRole() {
   roleSaving.value = true
   try {
     if (targetRole.value !== currentRoleOf(currentUser.value)) {
-      await updateUserRoles(currentUser.value.userId, ROLE_IDS[targetRole.value])
+      const targetRoleId = roleIdByCode.value[targetRole.value]
+      if (targetRoleId == null) {
+        ElMessage.error('未获取到角色信息，请刷新后重试')
+        return
+      }
+      await updateUserRoles(currentUser.value.userId, [targetRoleId])
       ElMessage.success(`已将「${currentUser.value.name}」调整为${ROLE_LABELS[targetRole.value]}`)
     } else {
       ElMessage.info('角色未变更')
@@ -129,7 +160,6 @@ async function handleSaveRole() {
 }
 
 // ── 数据范围配置 ──
-const { me } = useTeacherMe()
 const scopeDialogVisible = ref(false)
 const scopeLoading = ref(false)
 const scopeSaving = ref(false)
@@ -140,10 +170,39 @@ const scopeForm = reactive({
   classIds: [] as number[],
 })
 
-// 可配置范围来自登录者授权范围（/auth/me scopes）
-const collegeOptions = computed(() => (me.value?.scopes ?? []).filter((s) => s.scopeType === 2))
-const majorOptions = computed(() => (me.value?.scopes ?? []).filter((s) => s.scopeType === 3))
-const classOptions = computed(() => (me.value?.scopes ?? []).filter((s) => s.scopeType === 4))
+// 可配置范围来自本校组织架构，而非登录者自身 scopes：
+// 管理员默认只有校级 scope，若从 scopes 取值会导致学院/专业/班级下拉全空。
+interface ScopeOption {
+  scopeId: number
+  scopeName: string
+}
+const collegeOptions = ref<ScopeOption[]>([])
+const majorOptions = ref<ScopeOption[]>([])
+const classOptions = ref<ScopeOption[]>([])
+
+async function loadScopeOptions() {
+  try {
+    const colleges = await listColleges()
+    collegeOptions.value = colleges.map((c) => ({ scopeId: c.collegeId, scopeName: c.collegeName }))
+  } catch {
+    collegeOptions.value = []
+  }
+  try {
+    const majors = await listMajors()
+    majorOptions.value = majors.map((m) => ({ scopeId: m.majorId, scopeName: m.majorName }))
+  } catch {
+    majorOptions.value = []
+  }
+  try {
+    const classes = await listAllClasses()
+    classOptions.value = classes.map((c) => ({
+      scopeId: c.classId,
+      scopeName: c.grade ? `${c.grade}级 · ${c.className}` : c.className,
+    }))
+  } catch {
+    classOptions.value = []
+  }
+}
 
 async function openScopeDialog(row: UserListItem) {
   scopeUser.value = row
@@ -189,7 +248,10 @@ async function handleSaveScope() {
   }
 }
 
-onMounted(() => void load())
+onMounted(() => {
+  void loadScopeOptions()
+  void init()
+})
 </script>
 
 <template>
@@ -345,6 +407,7 @@ onMounted(() => void load())
             v-model="scopeForm.collegeIds"
             class="u-w-full"
             multiple
+            filterable
             collapse-tags
             placeholder="选择学院"
           >
@@ -361,6 +424,7 @@ onMounted(() => void load())
             v-model="scopeForm.majorIds"
             class="u-w-full"
             multiple
+            filterable
             collapse-tags
             placeholder="选择专业"
           >
@@ -377,6 +441,7 @@ onMounted(() => void load())
             v-model="scopeForm.classIds"
             class="u-w-full"
             multiple
+            filterable
             collapse-tags
             placeholder="选择班级"
           >

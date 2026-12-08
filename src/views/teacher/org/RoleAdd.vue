@@ -8,17 +8,18 @@
  * 后端角色表里没有"审核员"这个角色码——审核能力由审批流程节点配置里决定
  * 哪个角色可以审核（见"审批流程"页的步骤配置）。前端不再暴露审核相关开关。
  *
- * schoolId 取登录者 /auth/me 的 schoolId；学院下拉来自登录者授权范围（scopeType=2）；
+ * schoolId 取登录者 /auth/me 的 schoolId；学院下拉取本校组织架构（GET /admin/colleges），
+ * 不再依赖登录者自身的授权范围，否则只有校级 scope 的管理员无法选择学院。
  * 学生需指定班级（后端 UserManageService.createUser：roleCodes 含 student 时
  * classId 必填，缺则报「学生角色必须指定班级ID」）。
  *
  * roleIds 按**角色编码**解析（GET /admin/roles），后端按角色码判定身份。
- * 任一编码在 /admin/roles 里找不到即视为解析失败，兜底退回 ROLE_ID_FALLBACK。
+ * 任一编码在 /admin/roles 里找不到即视为解析失败，直接提示刷新，不再猜测 id。
  */
 import { ElMessage } from 'element-plus'
-import { computed, onMounted, reactive, ref } from 'vue'
+import { onMounted, reactive, ref } from 'vue'
 
-import { createUser, listAllClasses, listAllRoles } from '@/shared/api/teacher-api'
+import { createUser, listAllClasses, listAllRoles, listColleges } from '@/shared/api/teacher-api'
 import { useTeacherMe } from '@/shared/composables/useTeacherMe'
 
 const props = defineProps<{ embed?: boolean }>()
@@ -30,15 +31,6 @@ const ROLE_CODES: Record<string, string[]> = {
   admin: ['admin'],
   teacher: ['teacher'],
   student: ['student'],
-}
-
-/**
- * 兜底 roleIds（历史硬编码口径，仅在 /admin/roles 拉取失败时用于非学生类型）。
- * 学生类型**无兜底**：宁可提示失败，也不猜一个 id 建出身份错误的账号。
- */
-const ROLE_ID_FALLBACK: Record<string, number[]> = {
-  admin: [2],
-  teacher: [3],
 }
 
 const ROLE_LABELS: Record<string, string> = {
@@ -65,12 +57,8 @@ const form = reactive({
   phone: '',
 })
 
-// 学院来自登录者授权范围（/auth/me scopes 中 scopeType=2 的学院）
-const colleges = computed(() =>
-  (me.value?.scopes ?? [])
-    .filter((s) => s.scopeType === 2 && s.scopeId != null)
-    .map((s) => ({ id: s.scopeId, name: s.scopeName ?? `学院 ${s.scopeId}` })),
-)
+/** 学院下拉：取本校全部学院，管理员即使只有校级 scope 也能创建教师账号 */
+const colleges = ref<{ id: number; name: string }[]>([])
 
 const submitting = ref(false)
 
@@ -83,10 +71,7 @@ function classLabel(row: { className: string; grade: string }): string {
 function resolveRoleIds(role: string): number[] | null {
   const codes = ROLE_CODES[role] ?? []
   const ids = codes.map((code) => roleIdByCode.value[code]).filter((id) => id != null)
-  if (ids.length === codes.length) {
-    return ids
-  }
-  return ROLE_ID_FALLBACK[role] ?? null
+  return ids.length === codes.length ? ids : null
 }
 
 onMounted(async () => {
@@ -95,6 +80,12 @@ onMounted(async () => {
     roleIdByCode.value = Object.fromEntries(roles.map((r) => [r.roleCode, r.roleId]))
   } catch {
     roleIdByCode.value = {}
+  }
+  try {
+    const list = await listColleges()
+    colleges.value = list.map((c) => ({ id: c.collegeId, name: c.collegeName }))
+  } catch {
+    colleges.value = []
   }
   try {
     const list = await listAllClasses()

@@ -20,11 +20,14 @@ import ScheduledTask from '@/views/teacher/ops/ScheduledTask.vue'
 
 import AiFaqManagement from './AiFaqManagement.vue'
 import AutoAuditConfig from './AutoAuditConfig.vue'
+import CompetitionLibraryImport from './CompetitionLibraryImport.vue'
 import DictManagement from './DictManagement.vue'
+import GuideConfigManagement from './GuideConfigManagement.vue'
 import SemesterManagement from './SemesterManagement.vue'
 import SystemConfig from './SystemConfig.vue'
 
-type TabKey = 'dict' | 'semester' | 'config' | 'tasks' | 'logs' | 'faq' | 'autoAudit'
+type TabKey =
+  'dict' | 'semester' | 'guide' | 'config' | 'tasks' | 'logs' | 'faq' | 'suggestion' | 'autoAudit'
 
 interface HubTab {
   key: TabKey
@@ -58,6 +61,15 @@ const TABS: HubTab[] = [
     component: SemesterManagement,
   },
   {
+    // 评选说明按档案/奖项类型配置，属内容与口径维护，与字典同域
+    key: 'guide',
+    label: '评选说明',
+    // 后端 AdminGuideConfigService 校验 guide:manage；管理员代理码继续放行
+    permissions: ['guide:manage', ADMIN_MENU_CODE],
+    baselineVisible: false,
+    component: GuideConfigManagement,
+  },
+  {
     key: 'config',
     label: '系统配置',
     permissions: [ADMIN_MENU_CODE],
@@ -89,11 +101,20 @@ const TABS: HubTab[] = [
     component: AiFaqManagement,
   },
   {
+    // 竞赛名称联想库：学生填报竞赛名称时的输入联想候选
+    key: 'suggestion',
+    label: '联想词库',
+    // 后端 SuggestionService 校验 competition:library:import；管理员代理码继续放行
+    permissions: ['competition:library:import', ADMIN_MENU_CODE],
+    baselineVisible: false,
+    component: CompetitionLibraryImport,
+  },
+  {
     // 追加在末尾：既有 tab 的索引保持不变（E2E 按索引断言）
     key: 'autoAudit',
     label: '自动审核',
-    // /admin/auto-audit-config 走管理端接口，暂无专属权限码，沿用管理员代理码
-    permissions: [ADMIN_MENU_CODE],
+    // 后端 AdminAutoAuditConfigService 校验 approval:flow:manage；管理员代理码继续放行
+    permissions: ['approval:flow:manage', ADMIN_MENU_CODE],
     baselineVisible: false,
     component: AutoAuditConfig,
   },
@@ -118,7 +139,8 @@ const { activeTab } = useTabRoute<TabKey>(availableKeys, 'dict')
       <div class="mc-page-head__left">
         <h2 class="mc-page-head__title">系统设置</h2>
         <p class="mc-page-head__desc">
-          维护数据字典、学期与系统参数，配置 AI 常见问题，管理后台定时任务，并查看系统操作日志。
+          维护数据字典、学期、评选说明与系统参数，配置联想词库、AI
+          常见问题，管理后台定时任务，并查看系统操作日志。
         </p>
       </div>
     </div>

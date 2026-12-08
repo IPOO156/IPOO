@@ -46,6 +46,11 @@ async function loadSchools() {
   schoolsLoading.value = true
   try {
     schools.value = (await listSchools()) ?? []
+    // 单校部署：自动选中唯一学校并加载其下学院 / 专业 / 班级，省去手动选择（测试报告 P2）
+    if (schools.value.length === 1 && !filters.schoolId) {
+      filters.schoolId = schools.value[0].schoolId
+      handleSchoolChange()
+    }
   } catch {
     schools.value = []
   } finally {

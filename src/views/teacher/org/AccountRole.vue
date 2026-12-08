@@ -19,8 +19,9 @@ import RoleAdjust from './RoleAdjust.vue'
 import RoleManagement from './RoleManagement.vue'
 import StudentAccount from './StudentAccount.vue'
 import TeacherAccount from './TeacherAccount.vue'
+import UserImportPanel from './UserImportPanel.vue'
 
-type TabKey = 'student' | 'teacher' | 'adjust' | 'add' | 'role'
+type TabKey = 'student' | 'teacher' | 'adjust' | 'add' | 'import' | 'role'
 
 interface HubTab {
   key: TabKey
@@ -51,6 +52,14 @@ const TABS: HubTab[] = [
     label: '教师账号',
     permissions: ['user:manage'],
     component: TeacherAccount,
+  },
+  {
+    // 学生账号批量导入：与账号创建同域，导入接口后端校验 user:manage。
+    // 前移到第 3 位：窄屏 tab 条横向滚动时不再被挤到末尾而忽略（测试报告便捷性项）。
+    key: 'import',
+    label: '批量导入',
+    permissions: ['user:manage'],
+    component: UserImportPanel,
   },
   {
     key: 'adjust',
