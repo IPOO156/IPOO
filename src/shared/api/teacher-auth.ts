@@ -3,7 +3,6 @@ import type {
   CurrentUser,
   LoginPayload,
   LoginResponse,
-  TokenRefreshResult,
 } from '@/shared/types/teacher'
 import request from './request'
 
@@ -26,12 +25,4 @@ export function teacherLogin(payload: LoginPayload): Promise<LoginResponse> {
 
 export function getCurrentUser(): Promise<CurrentUser> {
   return request.get('/auth/me')
-}
-
-export function teacherLogout(): Promise<void> {
-  return request.post('/auth/logout')
-}
-
-export function refreshAccessToken(refreshToken: string): Promise<TokenRefreshResult> {
-  return request.post('/auth/refresh', { refreshToken })
 }

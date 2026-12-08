@@ -23,14 +23,6 @@ export function listMessages(params: MessageQuery): Promise<MessageListResult> {
   return request.get('/messages', { params })
 }
 
-export function readMessage(id: number): Promise<void> {
-  return request.put(`/messages/${id}/read`)
-}
-
-export function readAllMessages(category?: string): Promise<{ markedCount: number }> {
-  return request.put('/messages/read-all', null, { params: { category } })
-}
-
 export function archiveMessage(id: number): Promise<{
   messageId: number
   isArchived: number
@@ -45,10 +37,6 @@ export function unarchiveMessage(id: number): Promise<{
   archivedAt: string | null
 }> {
   return request.put(`/messages/${id}/unarchive`)
-}
-
-export function deleteMessage(id: number): Promise<void> {
-  return request.delete(`/messages/${id}`)
 }
 
 export function getMessageSettings(): Promise<MessageSetting[]> {

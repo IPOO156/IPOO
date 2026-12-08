@@ -79,10 +79,6 @@ export function deleteGradeImportConfig(id: number): Promise<void> {
   return request.delete(`/admin/grade-import-configs/${id}`)
 }
 
-export function updateGradeImportConfigStatus(id: number, status: number): Promise<void> {
-  return request.patch(`/admin/grade-import-configs/${id}/status`, { status })
-}
-
 /* ===================== 统计看板 ===================== */
 
 /** 教师端统计看板（GET /teacher/statistics/dashboard，字段与 admin 版不同，前端已适配） */
