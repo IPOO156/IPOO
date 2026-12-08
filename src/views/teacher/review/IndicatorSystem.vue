@@ -14,10 +14,11 @@ import { computed } from 'vue'
 import { useTabRoute } from '@/shared/composables/useTabRoute'
 import { useTeacherAuthz } from '@/shared/composables/useTeacherAuthz'
 import AbilityDimension from './AbilityDimension.vue'
+import GrowthScoreRuleConfig from './GrowthScoreRuleConfig.vue'
 import Indicator from './Indicator.vue'
 import ScoreRecalculate from './ScoreRecalculate.vue'
 
-type TabKey = 'dimension' | 'indicator' | 'recalculate'
+type TabKey = 'dimension' | 'indicator' | 'growthRule' | 'recalculate'
 
 interface HubTab {
   key: TabKey
@@ -39,6 +40,13 @@ const TABS: HubTab[] = [
     component: AbilityDimension,
   },
   { key: 'indicator', label: '指标配置', permissions: ['indicator:manage'], component: Indicator },
+  {
+    // 成长事件计分规则：学生新增成长事件时按来源类型自动生成能力得分
+    key: 'growthRule',
+    label: '成长计分规则',
+    permissions: ['indicator:manage'],
+    component: GrowthScoreRuleConfig,
+  },
   {
     // 原「评分重算」入口：重算的范围与规则来自指标体系，是配置后的执行动作。
     key: 'recalculate',

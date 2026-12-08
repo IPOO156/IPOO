@@ -241,13 +241,28 @@ onMounted(() => void loadList())
             </template>
           </el-table-column>
           <el-table-column label="申报标题" min-width="220">
-            <template #default="{ row }">{{ (row as AuditHistoryItem).title ?? '-' }}</template>
+            <template #default="{ row }">
+              <!-- 主数据反解为空 = 原申报已被删除，用「已删除」替代「-」以免记录不可辨识 -->
+              <el-tag
+                v-if="!(row as AuditHistoryItem).title"
+                type="info"
+                size="small"
+                effect="plain"
+              >
+                已删除
+              </el-tag>
+              <span v-else>{{ (row as AuditHistoryItem).title }}</span>
+            </template>
           </el-table-column>
           <el-table-column label="学生" width="150">
             <template #default="{ row }">
               <div class="history-student">
-                <span>{{ (row as AuditHistoryItem).studentName ?? '-' }}</span>
-                <span class="history-student__no">{{ (row as AuditHistoryItem).studentNo }}</span>
+                <template v-if="(row as AuditHistoryItem).studentName">
+                  <span>{{ (row as AuditHistoryItem).studentName }}</span>
+                  <span class="history-student__no">{{ (row as AuditHistoryItem).studentNo }}</span>
+                </template>
+                <!-- studentName 反解为空 = 该学生账号已删除 -->
+                <el-tag v-else type="info" size="small" effect="plain">已删除</el-tag>
               </div>
             </template>
           </el-table-column>
