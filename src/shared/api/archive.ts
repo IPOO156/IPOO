@@ -126,31 +126,6 @@ export async function getDimensions(): Promise<ProfileDimension[]> {
   }))
 }
 
-/**
- * 获取能力维度选项（GET /archive/dimensions）。
- * 成长时间轴写接口的 abilityData 要求传 dimensionCode（对应 ability_dimensions.dimension_code），
- * 页面不能把用户自由输入的能力名称直接当编码提交，故此处保留编码供下拉选择。
- */
-export async function getAbilityDimensionOptions(): Promise<
-  Array<{ dimensionCode: string; dimensionName: string; description?: string }>
-> {
-  const res = (await request.get('/archive/dimensions')) as unknown as {
-    dimensions?: Array<{
-      dimensionCode?: string
-      dimensionName?: string
-      description?: string
-    }>
-  } | null
-  const list = Array.isArray(res?.dimensions) ? res.dimensions : []
-  return list
-    .filter((d) => Boolean(d.dimensionCode))
-    .map((d) => ({
-      dimensionCode: d.dimensionCode as string,
-      dimensionName: d.dimensionName || (d.dimensionCode as string),
-      description: d.description,
-    }))
-}
-
 /** 后端 eventType(1-6) → 前端 TimelineNode.type 映射（与档案概览时间线面板共用口径） */
 function mapBackendEventType(type: number | undefined): TimelineNode['type'] {
   const map: Record<number, TimelineNode['type']> = {

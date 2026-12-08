@@ -64,23 +64,6 @@ export function uploadAvatar(file: File): Promise<{ avatarUrl: string; objectKey
   })
 }
 
-/* ===================== 封面上传（2.1.5） ===================== */
-
-/** 封面上传结果（2.1.5，coverUrl 为 OSS 签名 URL，30 天有效；前端将其作为 coverImage 传入成长时间轴） */
-export interface CoverUploadResult {
-  coverUrl: string
-  objectKey: string
-}
-
-/** 上传封面图（POST /common/upload/cover）——直达 OSS cover 正式目录，不写 file_uploads */
-export function uploadCover(file: File): Promise<CoverUploadResult> {
-  const formData = new FormData()
-  formData.append('file', file)
-  return request.post('/common/upload/cover', formData, {
-    headers: { 'Content-Type': 'multipart/form-data' },
-  })
-}
-
 /* ===================== 登录页公开统计（11.1） ===================== */
 
 /** 登录页公开统计概览（GET /public/statistics，免鉴权白名单） */

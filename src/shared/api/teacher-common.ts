@@ -4,7 +4,6 @@ import type {
   AnnouncementIdResult,
   AnnouncementItem,
   AnnouncementPayload,
-  CommonIndicatorTree,
   DictItem,
   DictItemCreatePayload,
   DictItemListResult,
@@ -95,14 +94,6 @@ export function getSemesters(): Promise<SemesterItem[]> {
 
 export function getDict(dictType: string): Promise<DictItem[]> {
   return request.get('/common/dict', { params: { dictType } })
-}
-
-export function getEnums(enumType: string): Promise<DictItem[]> {
-  return request.get('/common/enums', { params: { enumType } })
-}
-
-export function getCommonIndicators(versionId?: number): Promise<CommonIndicatorTree> {
-  return request.get('/common/indicators', { params: { versionId } })
 }
 
 /* ===================== 文件上传（/common/upload）===================== */
