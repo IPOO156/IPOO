@@ -20,6 +20,7 @@ import type {
  * ArchiveDetailTable / ArchiveDetailDrawer。
  */
 import { ElMessage } from 'element-plus'
+import { Calendar, Layers } from 'lucide-vue-next'
 
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
@@ -88,6 +89,12 @@ const hasActiveFilter = computed(() =>
     dimension.value !== '全校',
   ),
 )
+
+/** 页头展示的当前统计学期文案 */
+const semesterLabel = computed(() => {
+  if (!filters.semesterId) return '全部学期'
+  return semesters.value.find((s) => s.value === filters.semesterId)?.label ?? '-'
+})
 
 /** 筛选子组件回传字段补丁，合并回当前筛选条件 */
 function handleFiltersUpdate(patch: Partial<typeof filters>) {
@@ -247,27 +254,23 @@ onMounted(async () => {
 
 <template>
   <div class="mc-page archive-view page-enter">
-    <!-- 页头：标题 + 数据范围 + 操作入口 -->
+    <!-- 页头：标题 + 当前范围 + 刷新 -->
     <header class="mc-page-head archive-view__head">
       <div class="mc-page-head__left">
         <h2 class="mc-page-head__title">档案查看</h2>
         <p class="mc-page-head__desc">
           按年级 / 学院 / 专业 / 班级查看档案聚合汇总，并下钻到学生档案明细。
         </p>
-      </div>
-      <div class="mc-page-head__actions archive-view__head-actions">
-        <div class="archive-view__head-chip">
-          <span class="archive-view__head-chip-label">维度</span>
-          <span class="archive-view__head-chip-value">{{ dimension }}</span>
-        </div>
-        <div class="archive-view__head-chip">
-          <span class="archive-view__head-chip-label">学期</span>
-          <span class="archive-view__head-chip-value">
-            {{
-              filters.semesterId
-                ? (semesters.find((s) => s.value === filters.semesterId)?.label ?? '-')
-                : '全部'
-            }}
+        <div class="archive-view__scope">
+          <span class="archive-view__scope-item">
+            <Layers :size="14" />
+            <span class="archive-view__scope-label">当前维度</span>
+            <strong class="archive-view__scope-value">{{ dimension }}</strong>
+          </span>
+          <span class="archive-view__scope-item">
+            <Calendar :size="14" />
+            <span class="archive-view__scope-label">统计学期</span>
+            <strong class="archive-view__scope-value">{{ semesterLabel }}</strong>
           </span>
         </div>
       </div>
@@ -320,31 +323,46 @@ onMounted(async () => {
 @use '@/assets/styles/variables.scss' as *;
 
 .archive-view {
-  /* ── 页头右侧：当前维度/学期 chip ── */
-  &__head-actions {
-    align-items: stretch;
+  /* 整体上移：略微上提页头，并收紧区块间距 */
+  margin-top: -8px;
+
+  &.mc-page {
+    gap: 18px;
   }
-  &__head-chip {
+
+  /* ── 页头：标题区 + 当前范围信息条 ── */
+  &__head {
+    align-items: flex-start;
+  }
+  &__scope {
     display: flex;
-    flex-direction: column;
-    justify-content: center;
-    padding: 8px 16px;
-    border-radius: $radius-chip;
-    background: var(--el-bg-color);
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+    margin-top: 10px;
+  }
+  &__scope-item {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 999px;
+    background: var(--el-fill-color-lighter);
     border: 1px solid var(--el-border-color-lighter);
-    min-width: 96px;
-  }
-  &__head-chip-label {
-    font-size: 12px;
+    font-size: 13px;
+    line-height: 1;
     color: var(--el-text-color-secondary);
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+
+    svg {
+      color: var(--el-color-primary);
+    }
   }
-  &__head-chip-value {
-    margin-top: 4px;
-    font-size: 14px;
+  &__scope-label {
+    color: var(--el-text-color-secondary);
+  }
+  &__scope-value {
+    color: var(--el-text-color-primary);
     font-weight: 600;
-    color: var(--el-color-primary);
   }
 }
 </style>

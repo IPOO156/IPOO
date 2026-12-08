@@ -250,11 +250,12 @@ const status = computed({
       grid-column: span 7;
     }
   }
+  /* 操作区：与关键词输入框同一行，垂直居中对齐 */
   &__filter-actions {
     display: flex;
     align-items: center;
-    gap: $spacing-sm;
     justify-content: flex-end;
+    gap: $spacing-sm;
     grid-column: span 3;
   }
   /* 中等宽度：8 栅格；第二行 2 + 4 + 2 仍在同一行，不换行 */
@@ -308,6 +309,7 @@ const status = computed({
     }
     &__filter-actions {
       grid-column: span 1;
+      justify-content: flex-start;
     }
   }
 }
