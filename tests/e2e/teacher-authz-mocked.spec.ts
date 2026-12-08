@@ -126,7 +126,7 @@ test.describe('教师端权限码驱动入口（mock）', () => {
     await enterAs(page, { permissions: ['user:manage'] }, '/teacher/account-role')
 
     await expect(page).toHaveURL(/\/teacher\/account-role/)
-    await expect(page.locator('.account-role .el-tabs__item')).toHaveCount(4)
+    await expect(page.locator('.account-role .el-tabs__item')).toHaveCount(5)
   })
 
   test('回归：不存在的 system:user:manage 不再放行账号与角色', async ({ page }) => {
@@ -146,7 +146,7 @@ test.describe('教师端权限码驱动入口（mock）', () => {
     await expect(page).toHaveURL(/tab=logs/)
   })
 
-  test('管理员（admin 角色）可看到系统设置全部 7 个 Tab', async ({ page }) => {
+  test('管理员（admin 角色）可看到系统设置全部 9 个 Tab', async ({ page }) => {
     await enterAs(
       page,
       { permissions: [], roles: ['admin'], roleNames: ['管理员'] },
@@ -154,14 +154,16 @@ test.describe('教师端权限码驱动入口（mock）', () => {
     )
 
     const tabs = page.locator('.system-settings .el-tabs__item')
-    await expect(tabs).toHaveCount(7)
+    await expect(tabs).toHaveCount(9)
     await expect(tabs.nth(0)).toHaveText('数据字典')
     await expect(tabs.nth(1)).toHaveText('学期设置')
-    await expect(tabs.nth(2)).toHaveText('系统配置')
-    await expect(tabs.nth(3)).toHaveText('定时任务')
-    await expect(tabs.nth(4)).toHaveText('操作日志')
-    await expect(tabs.nth(5)).toHaveText('AI 常见问题')
-    await expect(tabs.nth(6)).toHaveText('自动审核')
+    await expect(tabs.nth(2)).toHaveText('评选说明')
+    await expect(tabs.nth(3)).toHaveText('系统配置')
+    await expect(tabs.nth(4)).toHaveText('定时任务')
+    await expect(tabs.nth(5)).toHaveText('操作日志')
+    await expect(tabs.nth(6)).toHaveText('AI 常见问题')
+    await expect(tabs.nth(7)).toHaveText('联想词库')
+    await expect(tabs.nth(8)).toHaveText('自动审核')
   })
 
   test('仅持 ai:faq:manage 时系统设置只显示「AI 常见问题」Tab', async ({ page }) => {

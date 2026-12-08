@@ -2,7 +2,7 @@
 /**
  * StudentAccount - 学生账号管理
  *
- * 对接后端 /admin/users（roleId=1 学生），支持按关键词/年级/状态筛选与分页；
+ * 对接后端 /admin/users（按角色编码 student 解析 roleId），支持按关键词/年级/状态筛选与分页；
  * 重置密码对接 PUT /admin/users/{id}/password/reset，
  * 启停账号对接 PUT /admin/users/{id}/status。
  * 年级下拉取自 GET /admin/classes 的 grade 去重（后端 grade 过滤即按班级年级匹配）。
@@ -17,6 +17,7 @@ import RowActions from '@/components/ui/RowActions.vue'
 import {
   getUserDetail,
   listAllClasses,
+  listAllRoles,
   listUsers,
   resetUserPassword,
   updateUser,
@@ -57,11 +58,35 @@ async function loadGrades() {
   }
 }
 
+/** 学生角色 id：按角色编码解析，避免线上角色 id 与种子不一致时查错数据 */
+const studentRoleId = ref<number | null>(null)
+
+async function init() {
+  try {
+    const roles = await listAllRoles()
+    studentRoleId.value = roles.find((r) => r.roleCode === 'student')?.roleId ?? null
+  } catch {
+    studentRoleId.value = null
+  }
+  if (studentRoleId.value == null) {
+    users.value = []
+    total.value = 0
+    ElMessage.error('未获取到学生角色信息，请刷新后重试')
+    return
+  }
+  await load()
+}
+
 async function load() {
+  if (studentRoleId.value == null) {
+    users.value = []
+    total.value = 0
+    return
+  }
   loading.value = true
   try {
     const res = await listUsers({
-      roleId: 1,
+      roleId: studentRoleId.value,
       keyword: search.keyword || undefined,
       grade: search.grade || undefined,
       status: search.status === '' ? undefined : Number(search.status),
@@ -281,7 +306,7 @@ async function handleSaveEdit() {
 
 onMounted(() => {
   void loadGrades()
-  void load()
+  void init()
 })
 </script>
 

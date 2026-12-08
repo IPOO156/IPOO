@@ -4,10 +4,9 @@
  *
  * 数据来源：GET/POST /admin/announcements、PUT/DELETE /admin/announcements/{id}。
  * 投放范围与投递时机见 ANNOUNCEMENT_DELIVERY_HINT（依据后端实现，非推测）：
- *   - 后端 MessageProduceAspect.notifyAnnouncementPublished 在**创建**公告且 status=1 时
- *     按 targetType 解析接收人 → 系统通知；解析来源只有 student_profiles，
- *     故 all/college/major/class 都只指学生，教师与管理员不会收到公告通知。
- *   - 该切面只挂在创建方法上，故「草稿 → 改为已发布」不会补发通知。
+ *   - 后端 Announcement.receiverType 默认 ALL，创建或更新为已发布时按 targetType 解析接收人：
+ *     all = 全校学生 + 教职工 + 管理员；college/major/class = 对应范围内的学生与教师，管理员始终接收。
+ *   - 创建时投递一次；草稿或已下线公告改为已发布时补发，已发布状态下重复编辑不会重发。
  * 由 SystemConfig 页内嵌使用，自身负责加载与分页。
  */
 import type { AnnouncementItem } from '@/shared/types/teacher'
@@ -94,7 +93,7 @@ const annDialog = reactive({
 /**
  * 学院 / 专业 / 班级目标对象。
  * 后端 create/update 接收 targetId；缺失时 resolveStudentUserIds 对 college/major/class
- * 直接返回空列表（公告只发给教师与管理员，学生一个都收不到），故非 all 必须选到具体对象。
+ * 返回空学生列表，而教师范围会退化为全校教师；故非 all 必须选到具体对象，避免误发给全校教师。
  */
 const annTarget = reactive({
   collegeId: undefined as number | undefined,
