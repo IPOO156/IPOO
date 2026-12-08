@@ -67,6 +67,7 @@ watch(
 // 离开业务布局（登录 / 404 等 noLayout 页面）时关闭书册光标（报告 #20）
 onBeforeUnmount(() => {
   document.removeEventListener('click', handleDisabledCellClick, true)
+  document.removeEventListener('keydown', handleKeydown)
   cursorStore.disable()
 })
 
@@ -90,7 +91,20 @@ function handleDisabledCellClick(event: MouseEvent) {
   }
 }
 
-onMounted(() => document.addEventListener('click', handleDisabledCellClick, true))
+/**
+ * 移动端抽屉式侧栏：按 Esc 关闭（键盘可达性，测试报告 P1）。
+ * 仅在移动端且抽屉展开时响应，避免干扰桌面端折叠态与页面内其他 Esc 用途。
+ */
+function handleKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && appStore.isMobile && !appStore.isSidebarCollapsed) {
+    appStore.setSidebarCollapsed(true)
+  }
+}
+
+onMounted(() => {
+  document.addEventListener('click', handleDisabledCellClick, true)
+  document.addEventListener('keydown', handleKeydown)
+})
 
 // 人性化问候弹窗（useGreeting 内部已处理挂载与登录状态监听）
 const { visible, dismissing, greeting, theme, dismiss } = useGreeting()
@@ -235,8 +249,12 @@ watch(isLoading, async (loading) => {
       <div
         v-if="appStore.isMobile && !appStore.isSidebarCollapsed"
         class="layout__mask"
-        aria-hidden="true"
+        role="button"
+        tabindex="0"
+        aria-label="关闭侧边栏"
         @click="appStore.setSidebarCollapsed(true)"
+        @keydown.enter.prevent="appStore.setSidebarCollapsed(true)"
+        @keydown.space.prevent="appStore.setSidebarCollapsed(true)"
       />
     </Transition>
 
@@ -269,8 +287,9 @@ watch(isLoading, async (loading) => {
       <AIChatDrawer :visible="drawerVisible" @close="drawerVisible = false" />
     </template>
 
-    <!-- 人性化问候通知条 -->
+    <!-- 人性化问候通知条（管理员端工作台按设计稿不展示） -->
     <GreetingToast
+      v-if="!isAdmin"
       :visible="visible"
       :dismissing="dismissing"
       :greeting="greeting"
