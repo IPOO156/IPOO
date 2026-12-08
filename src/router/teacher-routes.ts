@@ -77,6 +77,20 @@ const teacherRoutes: RouteRecordRaw[] = [
     meta: { title: '指标体系', teacher: true, permission: 'indicator-system', singleTab: true },
   },
   {
+    // 统计组织下钻（/admin/statistics/overview）：学院 → 专业 → 班级逐级汇总
+    path: 'stats-overview',
+    name: 'TeacherStatsOverview',
+    component: () => import('@/views/teacher/ops/OrgOverview.vue'),
+    meta: { title: '统计下钻', teacher: true, permission: 'org-overview' },
+  },
+  {
+    // 管理员个人资料：仅从顶栏用户菜单进入，侧栏隐藏
+    path: 'profile',
+    name: 'TeacherAdminProfile',
+    component: () => import('@/views/teacher/org/AdminProfile.vue'),
+    meta: { title: '个人资料', teacher: true, permission: 'admin-profile' },
+  },
+  {
     // 档案导出 + 导出模板 + 表单模板合并为单页 Tab。
     path: 'export-center',
     name: 'TeacherExportCenter',

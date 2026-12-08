@@ -11,6 +11,7 @@ import {
   LayoutTemplate,
   Megaphone,
   Settings,
+  User,
   Users,
   Workflow,
 } from 'lucide-vue-next'
@@ -230,7 +231,7 @@ export const teacherModules: TeacherModule[] = [
     routePrefix: '/teacher/archive-view',
     group: 'archive',
     // 教师/辅导员持 teacher:archive:view / student:view；
-    // data:manage 为管理员侧过渡码（后端 /admin/archives 校验的 archive:view 尚未入库）
+    // 档案页统一走 /teacher/archives（admin 直通），data:manage 仅作为管理员历史过渡码保留
     permissions: ['teacher:archive:view', 'student:view', 'data:manage'],
     description: '查看学生档案信息',
     menuItems: [{ label: '学生档案', icon: Eye, path: '/teacher/archive-view' }],
@@ -303,8 +304,21 @@ export const teacherModules: TeacherModule[] = [
     routePrefix: '/teacher/indicator-system',
     group: 'data',
     permissions: ['indicator:manage', 'score:recalculate'],
-    description: '能力维度、指标配置与评分重算',
+    description: '能力维度、指标配置、成长计分规则与评分重算',
     menuItems: [{ label: '指标体系', icon: Layers, path: '/teacher/indicator-system' }],
+  },
+  {
+    // 统计组织下钻：与成果热力图同属数据看板，入口并列在「数据中心」分组
+    id: 'org-overview',
+    label: '统计下钻',
+    icon: BarChart3,
+    order: 42,
+    routePrefix: '/teacher/stats-overview',
+    group: 'data',
+    // 后端 AdminStatisticsService 校验 statistics:view；管理员代理码兜底
+    permissions: ['statistics:view', ADMIN_MENU_CODE],
+    description: '按学院、专业、班级逐级查看档案与成果汇总',
+    menuItems: [{ label: '统计下钻', icon: BarChart3, path: '/teacher/stats-overview' }],
   },
   {
     // 原「档案导出」「导出模板」「表单自定义」三个入口合并；
@@ -376,10 +390,26 @@ export const teacherModules: TeacherModule[] = [
       'semester:import',
       'log:view',
       'ai:faq:manage',
+      'approval:flow:manage',
       ADMIN_MENU_CODE,
     ],
-    description: '数据字典、学期、系统配置、定时任务、操作日志与 AI 常见问题',
+    description:
+      '数据字典、学期、评选说明、系统配置、联想词库、定时任务、操作日志、自动审核与 AI 常见问题',
     menuItems: [{ label: '系统设置', icon: Settings, path: '/teacher/system-settings' }],
+  },
+  {
+    // 个人资料只从顶栏用户菜单进入，不占侧栏入口。
+    // 后端 PUT /admin/profile/contact 仅管理员可用，故挂管理员代理码。
+    id: 'admin-profile',
+    label: '个人资料',
+    icon: User,
+    order: 71,
+    routePrefix: '/teacher/profile',
+    group: 'system',
+    hidden: true,
+    permissions: [ADMIN_MENU_CODE],
+    description: '查看账号信息并维护联系方式',
+    menuItems: [{ label: '个人资料', icon: User, path: '/teacher/profile' }],
   },
   // ── 「运维监控 / 信息安全」两个模块不在此注册，且其页面已于 2026-10-10 删除：
   //    后端 V5.7 接口文档（ringg）与前端 shared/api/ 均无任何运维/监控/安全接口，
