@@ -687,44 +687,190 @@ html.dark #app .layout--teacher {
 // =============================================================================
 
 html:not(.dark) #app .layout--admin {
-  /* 石墨蓝：比教师端墨蓝 (#1e3a5f) 更冷、更低饱和，仅用于链接/菜单等非按钮强调；
-     实心按钮已统一走 --mc-btn-brand，不再受本组变量影响 */
-  --el-color-primary: #35495e;
-  --el-color-primary-light-3: #5b7288;
-  --el-color-primary-light-5: #8a9bad;
-  --el-color-primary-light-7: #b8c4d0;
-  --el-color-primary-light-8: #d2dbe3;
-  --el-color-primary-light-9: #eef2f6;
-  --el-color-primary-dark-2: #2a3a4a;
+  /* 工作台同款天空蓝：用于链接、菜单、Tab、分页等强调色 */
+  --el-color-primary: #2f6bff;
+  --el-color-primary-light-3: #6a9bff;
+  --el-color-primary-light-5: #9bbcff;
+  --el-color-primary-light-7: #c7dbff;
+  --el-color-primary-light-8: #dbe7ff;
+  --el-color-primary-light-9: #eef4ff;
+  --el-color-primary-dark-2: #1f56d6;
 
-  --mc-info: #35495e;
-  --mc-info-bg: #f1f4f7;
-  --mc-info-border: #ccd5de;
-  /* 中性灰底：比教师端 #f6f7f9 再降一点点暖度 */
-  --mc-page-bg: #f4f5f7;
+  --mc-info: #2f6bff;
+  --mc-info-bg: #eaf2ff;
+  --mc-info-border: #cfe0ff;
+  /* 与工作台一致的近白浅蓝底 */
+  --mc-page-bg: #fbfcff;
+  --mc-border: #edf1f8;
+
+  /* 实心按钮 / 聚焦态同步为工作台蓝 */
+  --mc-btn-brand: #2f6bff;
+  --mc-btn-brand-line: #2f6bff;
+  --mc-btn-brand-hover: #1f5aef;
+  --mc-btn-brand-active: #1849c9;
+  --mc-btn-focus: #2f6bff;
+
+  --mc-ctl-line: #e3eaf5;
+  --mc-ctl-line-hover: #c6d6ec;
+  --mc-ctl-line-active: #2f6bff;
+  --mc-ctl-line-focus: #2f6bff;
+  --mc-ctl-line-float: #8fa6c4;
+  --mc-ctl-focus: #2f6bff;
 }
 
 #app .layout--admin {
-  /* 治理页区块间距走 12px（4px 子网格） */
+  /* 管理员端工作台设计稿外壳：194px 侧栏 / 64px 顶栏 / 近白背景 */
+  .layout__content {
+    background-color: #fbfcff;
+    padding: 22px 24px 26px 40px;
+  }
+
+  .sidebar {
+    width: 194px;
+    background-color: #f6f8fd;
+    border-right-color: #edf1f8;
+  }
+
+  .layout__main {
+    margin-left: 194px;
+  }
+
+  &.layout--collapsed .layout__main {
+    margin-left: 194px;
+  }
+
+  .header {
+    height: 64px;
+    padding: 0 24px 0 32px;
+    background-color: #fafbfe;
+    border-bottom-color: #eef2fb;
+  }
+
+  /* 治理页区块间距与工作台一致 */
   .mc-page {
     gap: $spacing-md;
   }
 
+  /* ── 工作台同款卡片：白底、10px 圆角、轻阴影、蓝色标题竖条 ── */
+  .mc-card,
+  .el-card,
+  .stat-card {
+    border-color: #edf1f8;
+    border-radius: 10px;
+    background: #fff;
+    box-shadow: 0 4px 16px rgba(35, 70, 140, 0.05);
+  }
+
+  .mc-card:hover,
+  .el-card:hover,
+  .stat-card:hover {
+    border-color: #e5ecf7;
+    box-shadow: 0 6px 20px rgba(35, 70, 140, 0.07);
+  }
+
   .mc-card {
     &__head {
-      padding: $spacing-md $spacing-lg;
+      padding: 14px 20px;
+      border-bottom-color: #f1f4f9;
+    }
+
+    &__title {
+      position: relative;
+      padding-left: 12px;
+      font-size: 16px;
+      font-weight: 600;
+      color: #17243b;
+
+      &::before {
+        content: '';
+        position: absolute;
+        top: 50%;
+        left: 0;
+        display: block;
+        width: 3px;
+        height: 15px;
+        border-radius: 2px;
+        background: #2f6bff;
+        transform: translateY(-50%);
+      }
     }
 
     &__body {
-      padding: $spacing-lg;
+      padding: 20px;
     }
+  }
+
+  .mc-filter-bar {
+    padding: 18px 20px 2px;
+    border-color: #edf1f8;
+    border-radius: 10px;
+    background: #fff;
+    box-shadow: 0 4px 16px rgba(35, 70, 140, 0.04);
+  }
+
+  /* 顶栏已展示当前页标题，内容区不再重复标题；保留页头操作按钮 */
+  .mc-page > .mc-page-head {
+    justify-content: flex-end;
+    padding-bottom: 0;
+  }
+
+  .mc-page > .mc-page-head .mc-page-head__left {
+    display: none;
+  }
+
+  .mc-page > .mc-page-head:not(:has(.mc-page-head__actions)) {
+    display: none;
+  }
+
+  /* 学生成长档案保留姓名 + 头像的个性化页头 */
+  .student-detail > .mc-page-head {
+    justify-content: space-between;
+  }
+
+  .student-detail > .mc-page-head .mc-page-head__left {
+    display: block;
+  }
+
+  .mc-page-head {
+    &__title {
+      font-size: 20px;
+      font-weight: 600;
+      color: #17243b;
+    }
+
+    &__desc {
+      color: #8b97a9;
+    }
+  }
+
+  /* 分页 / Tab 激活色跟随工作台蓝 */
+  .el-pagination.is-background .el-pager li.is-active {
+    border-color: #2f6bff;
+    background-color: #2f6bff;
+  }
+
+  .el-tabs.el-tabs[class] .el-tabs__active-bar {
+    background-color: #2f6bff !important;
+  }
+
+  .el-tabs.el-tabs[class] .el-tabs__item.is-active {
+    color: #2f6bff !important;
+  }
+
+  .el-tabs.el-tabs[class] .el-tabs__active-bar.is-hidden ~ .el-tabs__item.is-active::after {
+    background-color: #2f6bff !important;
+  }
+
+  .el-tag {
+    border-radius: 6px;
   }
 
   /* 表格：37px 行高（21px 行内高 + 上下 8px），首屏可多看到 2–3 行 */
   .el-table {
     font-size: $font-size-base;
-    --el-table-header-bg-color: #f9fafb;
-    --el-table-row-hover-bg-color: #f1f4f8;
+    --el-table-header-bg-color: #f8fafd;
+    --el-table-row-hover-bg-color: #f3f7ff;
+    --el-table-border-color: #f0f3f8;
 
     th.el-table__cell {
       padding: $spacing-sm 0;
@@ -780,7 +926,74 @@ html:not(.dark) #app .layout--admin {
 
 /* 管理员端夜间：上方 `#app .layout--admin` 的表格表头底色与文字为亮色写死值，
    这里按教师端同一套夜间 token 覆盖，避免暗色下表头仍是浅灰底 + 深灰字。 */
+@media (max-width: 991px) {
+  #app .layout--admin {
+    .layout__main {
+      margin-left: 0;
+    }
+
+    .sidebar {
+      width: 240px;
+    }
+
+    .layout__content {
+      padding: 16px;
+    }
+
+    .header {
+      padding: 0 16px;
+    }
+  }
+}
+
 html.dark #app .layout--admin {
+  /* 夜间沿用深色卡片，不套用工作台亮色面 */
+  .mc-card,
+  .el-card,
+  .stat-card {
+    border-color: var(--mc-border);
+    background: var(--el-bg-color);
+    box-shadow: none;
+  }
+
+  .mc-card:hover,
+  .el-card:hover,
+  .stat-card:hover {
+    border-color: var(--mc-border);
+    box-shadow: none;
+  }
+
+  .mc-card__head {
+    border-bottom-color: var(--el-border-color-lighter);
+  }
+
+  .mc-card__title,
+  .mc-page-head__title {
+    color: var(--el-text-color-primary);
+  }
+
+  .mc-card__title::before {
+    background: var(--el-color-primary);
+  }
+
+  .mc-filter-bar {
+    border-color: var(--mc-border);
+    background: var(--el-bg-color);
+    box-shadow: none;
+  }
+
+  .el-tabs.el-tabs[class] .el-tabs__active-bar {
+    background-color: var(--el-color-primary) !important;
+  }
+
+  .el-tabs.el-tabs[class] .el-tabs__item.is-active {
+    color: var(--el-color-primary) !important;
+  }
+
+  .el-tabs.el-tabs[class] .el-tabs__active-bar.is-hidden ~ .el-tabs__item.is-active::after {
+    background-color: var(--el-color-primary) !important;
+  }
+
   .el-table {
     --el-table-header-bg-color: #1e293b;
     --el-table-row-hover-bg-color: #1a2433;

@@ -1,8 +1,17 @@
 <script setup lang="ts">
 import type { MenuInstance } from 'element-plus'
+import type { Component } from 'vue'
 import type { TeacherMenuItem } from '@/shared/config/teacherModuleRegistry'
 import { ElMessage } from 'element-plus'
-import { ChevronLeft, ChevronRight } from 'lucide-vue-next'
+import {
+  Bell,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  House,
+  Settings,
+  Users,
+} from 'lucide-vue-next'
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import logoIconDark from '@/assets/logo/logo-icon-dark.png'
@@ -17,7 +26,7 @@ const appStore = useAppStore()
 const userStore = useUserStore()
 const themeStore = useThemeStore()
 // 教师端菜单按 /auth/me 的权限码过滤（见 teacherModuleRegistry）
-const { menuGroups, baselineFallback, canAccessModule } = useTeacherAuthz()
+const { menuGroups, baselineFallback, canAccessModule, isAdmin } = useTeacherAuthz()
 const todoStore = useTeacherTodoStore()
 
 /**
@@ -93,6 +102,127 @@ watch(
 // 侧栏保留统一品牌名；管理员 / 教师身份由顶栏角色标签区分，避免出现不自然的拼接标题。
 const sidebarTitle = '档鉴未来'
 
+/* ── 管理员端侧栏：按工作台设计稿复刻的固定层级 ── */
+interface AdminNavChild {
+  key: string
+  label: string
+  path: string
+}
+
+interface AdminNavEntry {
+  key: string
+  label: string
+  icon?: Component
+  path?: string
+  children?: AdminNavChild[]
+}
+
+/**
+ * 管理员端侧栏以 teacherModuleRegistry 为唯一数据源，
+ * 这里只保留管理端展示层：分组中文名、显示顺序与个别菜单文案。
+ */
+const ADMIN_GROUP_LABELS: Record<string, string> = {
+  review: '审核中心',
+  archive: '学生管理',
+  data: '数据中心',
+}
+const ADMIN_GROUP_ORDER = ['overview', 'review', 'archive', 'data', 'notice', 'org', 'system']
+const ADMIN_FLAT_ICONS: Record<string, Component> = {
+  overview: House,
+  notice: Bell,
+  system: Settings,
+}
+const ADMIN_GROUP_ICONS: Record<string, Component> = { org: Users }
+const ADMIN_ITEM_LABELS: Record<string, string> = { 'student-roster': '学生名册' }
+const ADMIN_ITEM_ORDER: Record<string, string[]> = {
+  data: ['heat-map', 'export-center', 'indicator-system'],
+}
+
+const adminNav = computed<AdminNavEntry[]>(() => {
+  const orderOf = (key: string) => {
+    const index = ADMIN_GROUP_ORDER.indexOf(key)
+    return index === -1 ? Number.MAX_SAFE_INTEGER : index
+  }
+  return [...menuGroups.value]
+    .sort((a, b) => orderOf(a.group.key) - orderOf(b.group.key))
+    .map(({ group, items }) => {
+      const preferred = ADMIN_ITEM_ORDER[group.key]
+      const ordered = [...items].sort((a, b) => {
+        if (!preferred) return 0
+        const indexOf = (id?: string) => {
+          const index = preferred.indexOf(id ?? '')
+          return index === -1 ? preferred.length : index
+        }
+        return indexOf(a.moduleId) - indexOf(b.moduleId)
+      })
+      const children: AdminNavChild[] = ordered.flatMap((item) => {
+        const path = item.path ?? ''
+        // 审核记录与材料审核同页，按页签保留两个管理端入口
+        if (item.moduleId === 'material-review') {
+          return [
+            { key: 'material', label: '材料审核', path },
+            { key: 'history', label: '审核记录', path: `${path}?tab=history` },
+          ]
+        }
+        return [
+          {
+            key: item.moduleId ?? path,
+            label: ADMIN_ITEM_LABELS[item.moduleId ?? ''] ?? item.label,
+            path,
+          },
+        ]
+      })
+      const label = ADMIN_GROUP_LABELS[group.key] ?? group.label
+      if (children.length === 1) {
+        return {
+          key: ordered[0].moduleId ?? group.key,
+          label,
+          icon: ADMIN_FLAT_ICONS[group.key] ?? group.icon,
+          path: children[0].path,
+        }
+      }
+      return { key: group.key, label, icon: ADMIN_GROUP_ICONS[group.key], children }
+    })
+})
+
+// 默认展开顺序与设计稿一致：审核中心 / 学生管理 / 数据中心
+const adminOpenGroups = ref<Set<string>>(new Set(['review', 'archive', 'data']))
+
+function toggleAdminGroup(key: string) {
+  const next = new Set(adminOpenGroups.value)
+  if (next.has(key)) next.delete(key)
+  else next.add(key)
+  adminOpenGroups.value = next
+}
+
+const adminActiveKey = computed(() => {
+  // 档案详情从「学生档案」进入，侧栏保持该入口高亮
+  const path = route.path.startsWith('/teacher/student-detail')
+    ? '/teacher/archive-view'
+    : route.path
+  const tab = typeof route.query.tab === 'string' ? route.query.tab : ''
+
+  for (const entry of adminNav.value) {
+    if (entry.path === path) return entry.key
+    const children = entry.children ?? []
+    // 优先匹配带 query 的子项（如审核记录 ?tab=history），再匹配默认入口
+    const exact = children.find((child) => {
+      const [childPath, childQuery] = child.path.split('?')
+      if (childPath !== path || !childQuery) return false
+      return new URLSearchParams(childQuery).get('tab') === tab
+    })
+    if (exact) return exact.key
+    const plain = children.find((child) => !child.path.includes('?') && child.path === path)
+    if (plain) return plain.key
+  }
+  return ''
+})
+
+function goAdminPath(path: string) {
+  if (route.fullPath === path) return
+  void router.push(path)
+}
+
 /* ── 待办角标：材料审核显示待处理总数 ── */
 const pendingBadge = computed(() => {
   const count = todoStore.pendingCount
@@ -145,23 +275,71 @@ function handleMenuSelect(index: string) {
 <template>
   <aside class="sidebar" :class="{ 'sidebar--collapsed': appStore.isSidebarCollapsed }">
     <!-- Logo -->
-    <div class="sidebar__logo">
-      <div class="sidebar__logo-icon">
-        <img
-          :src="themeStore.isDark ? logoIconDark : logoIcon"
-          alt="档鉴未来"
-          class="sidebar__logo-img"
-        />
-      </div>
-      <transition name="fade">
-        <span v-show="!appStore.isSidebarCollapsed" class="sidebar__logo-text">{{
-          sidebarTitle
-        }}</span>
-      </transition>
+    <div class="sidebar__logo" :class="{ 'sidebar__logo--admin': isAdmin }">
+      <span v-if="isAdmin" class="sidebar__brand" @click="goAdminPath('/teacher/dashboard')">
+        档案未来
+      </span>
+      <template v-else>
+        <div class="sidebar__logo-icon">
+          <img
+            :src="themeStore.isDark ? logoIconDark : logoIcon"
+            alt="档鉴未来"
+            class="sidebar__logo-img"
+          />
+        </div>
+        <transition name="fade">
+          <span v-show="!appStore.isSidebarCollapsed" class="sidebar__logo-text">{{
+            sidebarTitle
+          }}</span>
+        </transition>
+      </template>
     </div>
 
-    <!-- 菜单：使用 el-menu + router 模式 -->
-    <el-scrollbar class="sidebar__menu">
+    <!-- 管理员端菜单：设计稿的固定层级 -->
+    <el-scrollbar v-if="isAdmin" class="sidebar__menu sidebar__menu--admin">
+      <nav class="admin-nav" aria-label="管理员导航">
+        <template v-for="entry in adminNav" :key="entry.key">
+          <button
+            v-if="!entry.children"
+            type="button"
+            class="admin-nav__item"
+            :class="{ 'admin-nav__item--active': adminActiveKey === entry.key }"
+            @click="goAdminPath(entry.path!)"
+          >
+            <component :is="entry.icon" :size="17" class="admin-nav__icon" />
+            <span class="admin-nav__label">{{ entry.label }}</span>
+          </button>
+
+          <div v-else class="admin-nav__group">
+            <button
+              type="button"
+              class="admin-nav__item admin-nav__item--group"
+              :aria-expanded="adminOpenGroups.has(entry.key)"
+              @click="toggleAdminGroup(entry.key)"
+            >
+              <component :is="entry.icon" v-if="entry.icon" :size="17" class="admin-nav__icon" />
+              <span class="admin-nav__label">{{ entry.label }}</span>
+              <ChevronDown :size="15" class="admin-nav__chevron" />
+            </button>
+            <div v-show="adminOpenGroups.has(entry.key)" class="admin-nav__children">
+              <button
+                v-for="child in entry.children"
+                :key="child.key"
+                type="button"
+                class="admin-nav__child"
+                :class="{ 'admin-nav__child--active': adminActiveKey === child.key }"
+                @click="goAdminPath(child.path)"
+              >
+                {{ child.label }}
+              </button>
+            </div>
+          </div>
+        </template>
+      </nav>
+    </el-scrollbar>
+
+    <!-- 教师端 / 学生端菜单：使用 el-menu + router 模式 -->
+    <el-scrollbar v-else class="sidebar__menu">
       <!-- 教师端：5 组折叠菜单 -->
       <el-menu
         v-if="isTeacher"
@@ -234,7 +412,7 @@ function handleMenuSelect(index: string) {
       </el-menu>
     </el-scrollbar>
 
-    <!-- 折叠 -->
+    <!-- 折叠（管理员端同样需要：移动端抽屉关闭 + 桌面端收起侧栏） -->
     <div class="sidebar__footer">
       <el-button
         text
@@ -279,6 +457,12 @@ function handleMenuSelect(index: string) {
     border-bottom: 1px solid var(--el-border-color-light);
     flex-shrink: 0;
 
+    &--admin {
+      height: 64px;
+      padding: 0 20px;
+      border-bottom: none;
+    }
+
     &-icon {
       color: var(--el-color-primary);
       flex-shrink: 0;
@@ -304,10 +488,23 @@ function handleMenuSelect(index: string) {
     }
   }
 
+  &__brand {
+    font-size: 18px;
+    font-weight: 700;
+    letter-spacing: 0.5px;
+    color: #1b2a45;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+
   &__menu {
     flex: 1;
     overflow-y: auto;
     overflow-x: hidden;
+  }
+
+  &__menu--admin {
+    padding-top: 4px;
   }
 
   // === Element Plus el-menu 自定义样式 ===
@@ -495,6 +692,92 @@ function handleMenuSelect(index: string) {
     gap: 6px;
     color: var(--el-text-color-secondary);
     font-size: 13px;
+  }
+}
+
+/* ── 管理员端导航：扁平文字 + 浅蓝选中态 ── */
+.admin-nav {
+  padding: 6px 0 16px;
+
+  &__item {
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    width: 100%;
+    height: 44px;
+    padding: 0 18px;
+    border: none;
+    border-left: 3px solid transparent;
+    background: transparent;
+    color: #26354c;
+    font-family: inherit;
+    font-size: 15px;
+    text-align: left;
+    cursor: pointer;
+    transition:
+      background-color 0.15s ease,
+      color 0.15s ease;
+
+    &:hover {
+      background: #eef4fd;
+      color: #1f4fd8;
+    }
+
+    &--active {
+      background: #edf4fe;
+      border-left-color: #2f6bff;
+      color: #2f6bff;
+      font-weight: 600;
+    }
+  }
+
+  &__icon {
+    flex-shrink: 0;
+  }
+
+  &__label {
+    flex: 1;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  &__chevron {
+    flex-shrink: 0;
+    color: #9aa7ba;
+  }
+
+  &__children {
+    padding: 2px 0 4px;
+  }
+
+  &__child {
+    display: flex;
+    align-items: center;
+    width: 100%;
+    height: 38px;
+    padding: 0 18px 0 34px;
+    border: none;
+    background: transparent;
+    color: #5c6b80;
+    font-family: inherit;
+    font-size: 14px;
+    text-align: left;
+    cursor: pointer;
+    transition:
+      background-color 0.15s ease,
+      color 0.15s ease;
+
+    &:hover {
+      background: #f3f7ff;
+      color: #2f6bff;
+    }
+
+    &--active {
+      color: #2f6bff;
+      font-weight: 500;
+    }
   }
 }
 
